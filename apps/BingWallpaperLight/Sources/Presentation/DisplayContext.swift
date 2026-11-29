@@ -1,27 +1,12 @@
 import AppKit
 import SwiftUI
 
-struct DisplayTarget: Equatable, Sendable {
-    let displayID: CGDirectDisplayID
-
-    @MainActor
-    func resolve() -> NSScreen? {
-        NSScreen.screens.first { DisplayContext.identifier(for: $0) == displayID }
-    }
-}
-
 @MainActor
 final class DisplayContext {
     weak var window: NSWindow?
 
     func capture() -> DisplayTarget? {
-        guard let screen = window?.screen, let displayID = Self.identifier(for: screen) else { return nil }
-        return DisplayTarget(displayID: displayID)
-    }
-
-    fileprivate static func identifier(for screen: NSScreen) -> CGDirectDisplayID? {
-        let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
-        return number?.uint32Value
+        window?.screen.flatMap(DisplayTarget.init(screen:))
     }
 }
 

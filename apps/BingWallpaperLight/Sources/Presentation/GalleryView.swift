@@ -6,6 +6,7 @@ struct GalleryView: View {
     @State private var previewError: String?
     @FocusState private var trialFocused: Bool
     let model: GalleryModel
+    let dailyWallpaper: DailyWallpaperModeController
 
     private enum SidebarItem: Hashable {
         case latest
@@ -108,6 +109,7 @@ struct GalleryView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 heading
+                DailyWallpaperControls(controller: dailyWallpaper) { display.capture() }
                 catalogNotice
                 if let wallpaper = model.selectedWallpaper {
                     picture

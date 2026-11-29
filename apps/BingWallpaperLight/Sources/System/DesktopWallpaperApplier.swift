@@ -20,6 +20,7 @@ enum DesktopWallpaperError: LocalizedError, Equatable {
 
 @MainActor
 final class DesktopWallpaperApplier {
+    typealias Commit = @MainActor (URL, () throws -> Void) throws -> Void
     typealias SetDesktopImage = @MainActor (URL, DisplayTarget, [NSWorkspace.DesktopImageOptionKey: Any]) throws -> Void
 
     private struct Request {
@@ -44,6 +45,10 @@ final class DesktopWallpaperApplier {
     }
 
     func apply(_ wallpaper: Wallpaper, target: DisplayTarget) async throws {
+        try await apply(wallpaper, target: target, committing: nil)
+    }
+
+    func apply(_ wallpaper: Wallpaper, target: DisplayTarget, committing commit: Commit?) async throws {
         try Task.checkCancellation()
         let id = UUID()
         let previous = requests[target.displayID]?.task
@@ -53,16 +58,11 @@ final class DesktopWallpaperApplier {
 
             let file = try await files.prepare(wallpaper)
             try Task.checkCancellation()
-            do {
-                try setDesktopImage(file, target, [
-                    .imageScaling: NSNumber(value: NSImageScaling.scaleProportionallyUpOrDown.rawValue),
-                    .allowClipping: true
-                ])
-            } catch let error as DesktopWallpaperError {
-                throw error
-            } catch {
-                logger.error("macOS rejected the desktop image operation.")
-                throw DesktopWallpaperError.systemRejected
+            let install = { try self.install(file, on: target) }
+            if let commit {
+                try commit(file, install)
+            } else {
+                try install()
             }
         }
 
@@ -75,6 +75,24 @@ final class DesktopWallpaperApplier {
             try await task.value
         } onCancel: {
             task.cancel()
+        }
+    }
+
+    func persistentURL(for imageID: String) throws -> URL {
+        try files.persistentURL(for: imageID)
+    }
+
+    private func install(_ file: URL, on target: DisplayTarget) throws {
+        do {
+            try setDesktopImage(file, target, [
+                .imageScaling: NSNumber(value: NSImageScaling.scaleProportionallyUpOrDown.rawValue),
+                .allowClipping: true
+            ])
+        } catch let error as DesktopWallpaperError {
+            throw error
+        } catch {
+            logger.error("macOS rejected the desktop image operation.")
+            throw DesktopWallpaperError.systemRejected
         }
     }
 
@@ -96,9 +114,13 @@ private actor DesktopWallpaperFiles {
         self.directory = directory
     }
 
+    nonisolated func persistentURL(for imageID: String) throws -> URL {
+        guard BingImageEndpoint.isImageID(imageID) else { throw WallpaperImageError.invalidImageID }
+        return directory.appendingPathComponent("\(imageID).jpg")
+    }
+
     func prepare(_ wallpaper: Wallpaper) async throws -> URL {
-        guard BingImageEndpoint.isImageID(wallpaper.imageID) else { throw WallpaperImageError.invalidImageID }
-        let destination = directory.appendingPathComponent("\(wallpaper.imageID).jpg")
+        let destination = try persistentURL(for: wallpaper.imageID)
         if try isPrepared(destination) { return destination }
 
         let asset = try await images.asset(for: wallpaper, variant: .uhd)

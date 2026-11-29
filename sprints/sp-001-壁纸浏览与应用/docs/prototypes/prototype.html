@@ -144,6 +144,10 @@
   <header class="titlebar">
     <h1>BingWallpaperLight</h1>
     <span>中国区每日壁纸</span>
+    <div class="actions" role="group" aria-label="墙纸更换模式">
+      <button id="daily-mode" type="button" aria-pressed="false">每日自动</button>
+      <button id="manual-mode" type="button" aria-pressed="true">仅手动</button>
+    </div>
   </header>
   <div class="layout">
     <aside class="sidebar">
@@ -160,6 +164,7 @@
       </div>
     </aside>
     <section class="detail" aria-label="所选壁纸">
+      <p id="mode-status" class="status" role="status" hidden></p>
       <div id="wallpaper">
         <img id="main-image" src="https://www.bing.com/th?id=OHR.VltavaPrague_ZH-CN9898139716_1280x720.jpg" alt="布拉格老城区与伏尔塔瓦河">
         <div class="details-bar">
@@ -205,6 +210,20 @@
   const tryButton = document.querySelector("#try");
   const preview = document.querySelector("#preview");
   const previewImage = document.querySelector("#preview-image");
+  const dailyMode = document.querySelector("#daily-mode");
+  const manualMode = document.querySelector("#manual-mode");
+  const modeStatus = document.querySelector("#mode-status");
+
+  function setDailyMode(automatic) {
+    dailyMode.setAttribute("aria-pressed", automatic);
+    manualMode.setAttribute("aria-pressed", !automatic);
+    modeStatus.hidden = !automatic;
+    modeStatus.textContent = automatic ? "模拟结果 · 后台等待当天推荐" : "";
+  }
+
+  dailyMode.addEventListener("click", () => setDailyMode(true));
+  manualMode.addEventListener("click", () => setDailyMode(false));
+
   const downloaded = new Set();
   let selected = wallpapers[0];
   let enteredFullscreen = false;

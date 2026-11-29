@@ -2,10 +2,12 @@
 
 ## 运行单元与配置
 
-- 单个 `BingWallpaperLight.app`，最低 macOS 14，使用完整 Xcode 构建原生 App target 和 XCTest target。系统运行边界为 Foundation、SwiftUI、AppKit 和 ImageIO。
+- 单个 `BingWallpaperLight.app`，最低 macOS 14，使用完整 Xcode 构建原生 App、用户级 Launch Agent 和 XCTest targets。系统运行边界为 Foundation、SwiftUI、AppKit 和 ImageIO。
 - App Sandbox 启用出站客户端网络、用户选定文件读写及应用范围书签。使用应用容器的缓存与支持目录，永久收藏位于用户授权的位置。授权规则以 [Apple App Sandbox 文档](https://developer.apple.com/documentation/security/accessing-files-from-the-macos-app-sandbox)为准。
 - `URLSession` 使用系统网络和代理配置。来源基址由代码显式配置为受信 HTTPS 入口。可重放的网络测试通过 `URLProtocol` 注入响应。
-- 应用启动先呈现可交互窗口并异步读取目录。试用、应用和下载由用户触发。窗口/AppKit 操作在主线程运行，网络、图片校验和文件写入异步执行。
+- 应用启动先呈现可交互窗口并异步读取目录。默认手动。用户授权每日自动后，ServiceManagement 管理内嵌代理的用户会话生命周期。窗口/AppKit 操作在主线程运行，网络、图片校验和文件写入异步执行。
+
+- 代理与主 App 使用同一 App Group。代理按北京时间在登录、唤醒、显示器更改及定时检查时检查当天推荐。成功后等待下一个推荐日；共享状态无效时停止自动应用。
 
 ## 外部依赖
 
@@ -13,7 +15,7 @@
 | --- | --- | --- |
 | Bing 中国区 `HPImageArchive.aspx` | 启动或重试时请求最近记录。 | 网络、HTTP 或结构错误时使用有效缓存并显示状态，保留重试入口。 |
 | Zhu-junwei 中国区月度 JSON | 用户访问指定历史月份时按需取回。 | 月度失败时保留同月已缓存和可用近期记录。未知日期保留缺口，缺失月份可重试。 |
-| Bing CDN | 访问浏览图或应用户操作获取 UHD。 | 在明确的 Bing 允许域名间尝试备选入口；不合格的响应不写入持久目录。下载中断可重试。 |
+| Bing CDN | 访问浏览图或应手动应用、自动应用、下载获取 UHD。 | 在明确的 Bing 允许域名间尝试备选入口；不合格的响应不写入持久目录。下载中断可重试。 |
 | macOS AppKit 与本地文件系统 | 用户试用、应用、首次授权、保存和在访达打开时访问。 | 授权失效时重新选择目录，外部屏幕断开时保留错误反馈，已有文件和原选图继续可用。 |
 
 ## 并发、提交和可观测性
