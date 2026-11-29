@@ -42,7 +42,7 @@ struct SecurityScopedArchiveBookmarks: ArchiveBookmarking {
 
 @MainActor
 final class ArchiveFolderAccess {
-    static let bookmarkKey = "archivedWallpaperDirectoryBookmark"
+    nonisolated static let bookmarkKey = "archivedWallpaperDirectoryBookmark"
 
     private struct Grant {
         let folder: URL
@@ -50,12 +50,14 @@ final class ArchiveFolderAccess {
     }
 
     private let defaults: UserDefaults
+    private let bookmarkKey: String
     private let bookmarks: any ArchiveBookmarking
     private let chooseFolder: @MainActor () async -> URL?
     private var pendingChoice: Task<Data, Error>?
 
     init() {
         self.defaults = .standard
+        self.bookmarkKey = Self.bookmarkKey
         self.bookmarks = SecurityScopedArchiveBookmarks()
         self.chooseFolder = Self.showFolderPicker
     }
@@ -63,9 +65,11 @@ final class ArchiveFolderAccess {
     init(
         defaults: UserDefaults,
         bookmarks: any ArchiveBookmarking,
-        chooseFolder: @escaping @MainActor () async -> URL?
+        chooseFolder: @escaping @MainActor () async -> URL?,
+        bookmarkKey: String = ArchiveFolderAccess.bookmarkKey
     ) {
         self.defaults = defaults
+        self.bookmarkKey = bookmarkKey
         self.bookmarks = bookmarks
         self.chooseFolder = chooseFolder
     }
@@ -76,10 +80,10 @@ final class ArchiveFolderAccess {
     ) async throws -> Result {
         try Task.checkCancellation()
         let grant: Grant
-        if let data = defaults.data(forKey: Self.bookmarkKey), let existing = try? beginAccess(data) {
+        if let data = defaults.data(forKey: bookmarkKey), let existing = try? beginAccess(data) {
             grant = existing
             if existing.bookmark != data {
-                defaults.set(existing.bookmark, forKey: Self.bookmarkKey)
+                defaults.set(existing.bookmark, forKey: bookmarkKey)
             }
         } else if allowChoosing {
             let data = try await requestBookmark()
@@ -93,8 +97,8 @@ final class ArchiveFolderAccess {
         do {
             return try await transaction(grant.folder)
         } catch ArchiveFolderError.folderUnavailable {
-            if defaults.data(forKey: Self.bookmarkKey) == grant.bookmark {
-                defaults.removeObject(forKey: Self.bookmarkKey)
+            if defaults.data(forKey: bookmarkKey) == grant.bookmark {
+                defaults.removeObject(forKey: bookmarkKey)
             }
             throw ArchiveFolderError.folderUnavailable
         }
@@ -132,7 +136,7 @@ final class ArchiveFolderAccess {
                 let data = try bookmarks.create(for: chosen)
                 let verified = try beginAccess(data)
                 bookmarks.stopAccessing(verified.folder)
-                defaults.set(verified.bookmark, forKey: Self.bookmarkKey)
+                defaults.set(verified.bookmark, forKey: bookmarkKey)
                 return verified.bookmark
             } catch {
                 throw ArchiveFolderError.authorizationFailed

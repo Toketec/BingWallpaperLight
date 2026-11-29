@@ -5,9 +5,9 @@
 - 单个 `BingWallpaperLight.app`，最低 macOS 14，使用完整 Xcode 构建原生 App、用户级 Launch Agent 和 XCTest targets。系统运行边界为 Foundation、SwiftUI、AppKit 和 ImageIO。
 - App Sandbox 启用出站客户端网络、用户选定文件读写及应用范围书签。使用应用容器的缓存与支持目录，永久收藏位于用户授权的位置。授权规则以 [Apple App Sandbox 文档](https://developer.apple.com/documentation/security/accessing-files-from-the-macos-app-sandbox)为准。
 - `URLSession` 使用系统网络和代理配置。来源基址由代码显式配置为受信 HTTPS 入口。可重放的网络测试通过 `URLProtocol` 注入响应。
-- 应用启动先呈现可交互窗口并异步读取目录。默认手动。用户授权每日自动后，ServiceManagement 管理内嵌代理的用户会话生命周期。窗口/AppKit 操作在主线程运行，网络、图片校验和文件写入异步执行。
+- 应用启动先呈现可交互窗口并异步读取目录。默认手动。用户授权每日自动后，无沙盒的内嵌助手按需安装当前用户的 LaunchAgent，由 launchd 管理其图形登录会话中的生命周期。主 App 保留沙盒。窗口/AppKit 操作在主线程运行，网络、图片校验和文件写入异步执行。
 
-- 代理与主 App 使用同一 App Group。代理按北京时间在登录、唤醒、显示器更改及定时检查时检查当天推荐。成功后等待下一个推荐日；共享状态无效时停止自动应用。
+- 代理和主 App 通过用户选择的 `~/Library/Application Support/BingWallpaperLight/Automation` 共享状态，主 App 持有安全作用域书签。主 App 和助手均使用临时签名。部署不需要管理员权限。代理按北京时间在登录、唤醒、显示器更改及定时检查时检查当天推荐。成功后等待下一个推荐日；共享状态无效时停止自动应用。
 
 ## 外部依赖
 

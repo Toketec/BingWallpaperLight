@@ -5,6 +5,10 @@ enum WallpaperChangeMode: String, Codable, Sendable {
     case manual, daily
 }
 
+enum WallpaperBackgroundStatus: String, Codable, Sendable {
+    case enabled, requiresApproval, notRegistered, unavailable
+}
+
 enum WallpaperAutomationFeedback: String, Codable, Sendable {
     case waiting, displayUnavailable, failed, applied, uncertain
 }
@@ -28,6 +32,8 @@ struct WallpaperAutomationState: Codable, Equatable, Sendable {
     var lastAppliedDate: String?
     var currentAttempt: WallpaperAutomationAttempt?
     var feedback: WallpaperAutomationFeedback?
+    var backgroundStatus: WallpaperBackgroundStatus?
+    var backgroundUpdateRequested: Bool?
 
     static let initial = WallpaperAutomationState(
         schemaVersion: 1, mode: .manual,
@@ -85,30 +91,46 @@ struct WallpaperAutomationStore: Sendable {
 
     let directory: URL
 
-    static func inAppGroup(bundle: Bundle) -> WallpaperAutomationStore? {
-        guard let identifier = bundle.object(forInfoDictionaryKey: "BWLWallpaperAppGroup") as? String,
-              !identifier.isEmpty,
-              let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: identifier) else {
-            return nil
-        }
-        return WallpaperAutomationStore(directory: container)
+    static var userDirectory: URL {
+        // The sandbox redirects Foundation's home directory to its container.
+        let home = getpwuid(getuid()).map { URL(fileURLWithPath: String(cString: $0.pointee.pw_dir), isDirectory: true) }
+            ?? .homeDirectory
+        return home.appendingPathComponent("Library/Application Support/BingWallpaperLight/Automation", isDirectory: true)
     }
 
     func read() throws -> WallpaperAutomationState {
         try withLock { try $0.read() }
     }
 
-    @discardableResult
-    func choose(_ mode: WallpaperChangeMode, display: UUID? = nil) throws -> WallpaperAutomationState {
+    func report(_ status: WallpaperBackgroundStatus, matching request: WallpaperAutomationState? = nil) throws {
         try withLock { transaction in
             var state = try transaction.read()
-            if state.mode != mode || state.displayUUID != display {
+            if let request, request.generation != state.generation ||
+                request.backgroundUpdateRequested != state.backgroundUpdateRequested { return }
+            if state.backgroundStatus != status || state.backgroundUpdateRequested == true {
+                state.backgroundStatus = status
+                state.backgroundUpdateRequested = nil
+                try transaction.write(state)
+            }
+        }
+    }
+
+    @discardableResult
+    func choose(
+        _ mode: WallpaperChangeMode, display: UUID? = nil, updatingBackground: Bool = false
+    ) throws -> WallpaperAutomationState {
+        try withLock { transaction in
+            var state = try transaction.read()
+            let selectionChanged = state.mode != mode || state.displayUUID != display
+            if selectionChanged {
                 state.mode = mode
                 state.displayUUID = display
                 state.generation = UUID()
                 state.feedback = mode == .daily ? .waiting : nil
-                try transaction.write(state)
+                state.backgroundStatus = nil
             }
+            if updatingBackground { state.backgroundUpdateRequested = true }
+            if selectionChanged || updatingBackground { try transaction.write(state) }
             return state
         }
     }

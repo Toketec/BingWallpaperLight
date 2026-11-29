@@ -7,14 +7,14 @@ struct BingWallpaperLightAgent {
     @MainActor
     static func main() {
         let logger = Logger(subsystem: "BingWallpaperLight", category: "agent")
-        let executable = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
-        let host = executable.deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        guard let bundle = Bundle(url: host),
-              let store = WallpaperAutomationStore.inAppGroup(bundle: bundle),
-              let state = try? store.read() else {
-            logger.error("Daily wallpaper agent could not access its app group.")
+        let installation = WallpaperAgentInstallation()
+        guard CommandLine.arguments.dropFirst().contains("--run") else {
+            installation.reconcile()
+            return
+        }
+        let store = installation.store
+        guard let state = try? store.read() else {
+            logger.error("Daily wallpaper agent could not access its settings directory.")
             return
         }
         guard state.mode == .daily else { return }

@@ -1,8 +1,16 @@
+import Darwin
 import Foundation
 import XCTest
 @testable import BingWallpaperLight
 
 final class WallpaperAutomationStateTests: XCTestCase {
+    func testAutomationDirectoryUsesTheAccountHomeOutsideTheAppContainer() throws {
+        let account = try XCTUnwrap(getpwuid(getuid()))
+        let home = String(cString: account.pointee.pw_dir)
+        XCTAssertEqual(WallpaperAutomationStore.userDirectory.path,
+                       home + "/Library/Application Support/BingWallpaperLight/Automation")
+    }
+
     func testDefaultsToManualAndPersistsModeDisplayAndGeneration() throws {
         let fixture = try AutomationStoreFixture()
         defer { fixture.remove() }

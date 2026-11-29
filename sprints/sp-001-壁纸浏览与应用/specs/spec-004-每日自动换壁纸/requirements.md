@@ -6,15 +6,15 @@
 
 ### 进入状态
 
-v0.1.0 已交付原生窗口、Bing 中国区目录、试用、手动应用、4K 归档及访达定位。应用使用单用户 macOS App Sandbox，已应用图片保存在应用支持目录。
+v0.2.0 已交付原生窗口、Bing 中国区目录、试用、手动应用、4K 归档及访达定位。应用使用单用户 macOS App Sandbox，已应用图片保存在应用支持目录。
 
 ### 本规格实现程度
 
 - 主窗口提供互斥的「每日自动」「仅手动」模式选择。默认手动，无历史设置时升级也采用手动。手动「应用」在两种模式下都可用。
 - 启用自动时捕获当前窗口所在显示器的持久 UUID。批准后由内嵌的用户级 Launch Agent 独立运行，涵盖完全退出主 App、重新登录与唤醒。目标屏幕离线时等待该屏幕恢复。
 - 代理按北京时间使用 Bing 中国区当天已发布的推荐。启用、登录、唤醒或屏幕变更时检查；数据暂缺或操作暂失败时以受控间隔重查。每天确认成功至多一次。仅准备真正用于应用的 UHD，不写用户永久收藏。
-- 主 App 显示选中模式和授权或运行状态。切回手动先提交共享模式，再注销后台项。界面显示手动成功后，之前发起的后台任务不能再写系统墙纸。
-- UI 和代理通过同一个安全应用组共享状态。外部系统仅使用 Apple 的 ServiceManagement 与系统墙纸接口。[跨进程状态契约](../../../../assets/interfaces/wallpaper-automation-state.md)定义字段、负责人、兼容性和锁语义。
+- 主 App 显示选中模式和授权或运行状态。切回手动先提交共享模式，再移除用户级后台项。缺少目录或后台权限时，下次点击「每日自动」重新提示对应授权。界面显示手动成功后，之前发起的后台任务不能再写系统墙纸。
+- UI 和代理通过用户授权的专用目录共享状态。后台使用用户级 launchd 和系统墙纸接口。[跨进程状态契约](../../../../assets/interfaces/wallpaper-automation-state.md)定义字段、负责人、兼容性和锁语义。
 
 ### 退出状态
 
@@ -22,11 +22,11 @@ v0.1.0 已交付原生窗口、Bing 中国区目录、试用、手动应用、4K
 
 ### 临时实现与收口责任
 
-XCTest 使用时钟、后台注册、Bing 响应和墙纸调用替身，均使用正式契约。本规格负责签名后的代理嵌入、两进程联调及真实用户会话验收。
+XCTest 使用时钟、后台注册、Bing 响应和墙纸调用替身，均使用正式契约。本规格负责临时签名的代理嵌入、两进程联调及真实用户会话验收。
 
 ## 架构方案
 
-使用 SMAppService.agent 注册内嵌的用户级 Launch Agent。代理独立于 SwiftUI 窗口及主进程生命周期，并通过系统登录项管理权限。主 App 与代理使用经过验证的同一签名身份和 App Group。应用组不可用时，保持手动功能并提示自动模式暂不可用。首个签名构建必须核实当前可用的签名配置能支持两进程共享和后台注册。
+主 App 保留沙盒，通过 Launch Services 打开临时签名的内嵌助手。助手以当前用户权限准备专用目录，并在用户选择自动模式后通过 launchctl 注册图形会话的 LaunchAgent。助手运行在主 App 沙盒之外，无需管理员权限。用户点选专用目录后，主 App 保存安全作用域书签。检测到系统停用时尊重其决定并提供「打开系统设置」。
 
 后台仅调用现有近期目录和桌面应用能力。用稳定显示器 UUID 查得当前屏幕标识后传给现有桌面调度。沿用应用支持目录中的原图持久化和当前屏幕裁切方式。系统唤醒或重启后只检查当天。
 
@@ -42,10 +42,10 @@ XCTest 使用时钟、后台注册、Bing 响应和墙纸调用替身，均使�
 
 ## 验收条件
 
-- 首次安装和 v0.1.0 升级默认手动，启动、唤醒、浏览、试用均不会触发自动应用。
+- 首次安装和 v0.2.0 升级默认手动，启动、唤醒、浏览、试用均不会触发自动应用。
 - 启用自动并授权后，主进程完全退出，代理仍能对指定屏幕换图；再次登录仍按已选模式运行。
 - 同一推荐日内反复触发或重启也只完成一次。睡眠、离线或未发布时保持等待，恢复后检查当天。
 - 外接屏离线时，其他屏幕不会收到自动应用。切回手动后，已在获取中的自动任务不能提交。
 - 原图仍由实际应用动作获取。用户永久归档和现有手动操作保持独立。
 
-[Apple 后台服务](https://developer.apple.com/documentation/servicemanagement/smappservice) · [Apple 用户级 Launch Agent](https://developer.apple.com/documentation/servicemanagement/smappservice/agent(plistname:)) · [Apple 应用组](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.application-groups)
+[Apple 定时任务](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/ScheduledJobs.html) · [Apple 沙盒文件访问](https://developer.apple.com/documentation/security/accessing-files-from-the-macos-app-sandbox)

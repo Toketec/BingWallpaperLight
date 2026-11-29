@@ -1,120 +1,104 @@
-import Foundation
 import Observation
-import ServiceManagement
 import SwiftUI
-
-enum WallpaperBackgroundStatus: Equatable {
-    case enabled, requiresApproval, notRegistered, unavailable
-}
-
-@MainActor
-protocol WallpaperBackgroundRegistration {
-    var status: WallpaperBackgroundStatus { get }
-    func register() throws
-    func unregister() throws
-    func openSettings()
-}
-
-@MainActor
-struct SystemWallpaperBackgroundRegistration: WallpaperBackgroundRegistration {
-    private let agent = SMAppService.agent(plistName: "com.bingwallpaperlight.mac.daily.plist")
-
-    var status: WallpaperBackgroundStatus {
-        switch agent.status {
-        case .enabled: return .enabled
-        case .requiresApproval: return .requiresApproval
-        case .notRegistered: return .notRegistered
-        case .notFound: return .unavailable
-        @unknown default: return .unavailable
-        }
-    }
-
-    func register() throws { try agent.register() }
-    func unregister() throws { try agent.unregister() }
-    func openSettings() { SMAppService.openSystemSettingsLoginItems() }
-}
 
 @MainActor
 @Observable
 final class DailyWallpaperModeController {
     private(set) var state = WallpaperAutomationState.initial
-    private(set) var status: WallpaperBackgroundStatus = .notRegistered
     private(set) var errorMessage: String?
-    private let store: WallpaperAutomationStore?
+    private(set) var isBusy = false
+    private let access: any WallpaperAutomationAccess
     private let registration: any WallpaperBackgroundRegistration
 
-    init(store: WallpaperAutomationStore?, registration: any WallpaperBackgroundRegistration) {
-        self.store = store
+    init(access: any WallpaperAutomationAccess, registration: any WallpaperBackgroundRegistration) {
+        self.access = access
         self.registration = registration
-        refresh()
     }
 
-    func refresh() {
-        status = registration.status
-        guard let store else { return }
-        do {
-            state = try store.read()
-        } catch {
-            errorMessage = error.localizedDescription
+    var status: WallpaperBackgroundStatus {
+        state.backgroundUpdateRequested == true ? .notRegistered : (state.backgroundStatus ?? .notRegistered)
+    }
+
+    func refresh() async {
+        if let stored = try? await access.withStore(allowChoosing: false, { try $0.read() }) {
+            state = stored
         }
     }
 
-    func select(_ mode: WallpaperChangeMode, display: UUID?) {
+    func refreshBackground() async {
+        guard !isBusy else { return }
+        isBusy = true
+        defer { isBusy = false }
+        await refresh()
+        guard state.mode == .daily else { return }
+        try? await registration.run()
+        await refresh()
+    }
+
+    func select(_ mode: WallpaperChangeMode, display: UUID?) async {
+        guard !isBusy else { return }
+        isBusy = true
         errorMessage = nil
-        guard let store else {
-            if mode == .daily { errorMessage = sharedStoreUnavailableMessage }
-            return
-        }
+        defer { isBusy = false }
 
         if mode == .daily {
-            guard status != .unavailable else {
-                errorMessage = "这个构建中的后台项目暂不可用。"
-                return
-            }
             guard let display else {
                 errorMessage = "无法识别窗口所在屏幕，请重试。"
                 return
             }
             do {
-                state = try store.choose(.daily, display: display)
-            } catch {
-                errorMessage = error.localizedDescription
-                return
-            }
-            do {
-                if registration.status == .notRegistered { try registration.register() }
-            } catch {
-                if registration.status != .requiresApproval {
-                    errorMessage = "无法启用后台运行，请在系统设置中检查后台许可。"
+                do {
+                    state = try await access.withStore(allowChoosing: false) {
+                        try $0.choose(.daily, display: display, updatingBackground: true)
+                    }
+                } catch ArchiveFolderError.folderUnavailable {
+                    try await registration.run()
+                    state = try await access.withStore(allowChoosing: true) {
+                        try $0.choose(.daily, display: display, updatingBackground: true)
+                    }
                 }
+                try await registration.run()
+                await refresh()
+            } catch is CancellationError {
+                errorMessage = Self.directoryAuthorization
+            } catch ArchiveFolderError.folderUnavailable {
+                errorMessage = Self.directoryAuthorization
+            } catch ArchiveFolderError.authorizationFailed {
+                errorMessage = Self.directoryAuthorization
+            } catch WallpaperAutomationStoreError.unavailable {
+                errorMessage = Self.directoryAuthorization
+            } catch {
+                errorMessage = "无法启动后台助手。请允许 App 和助手运行，再点击「每日自动」。"
             }
         } else {
+            var confirmed = false
             do {
-                state = try store.choose(.manual)
-                if registration.status == .enabled || registration.status == .requiresApproval {
-                    try registration.unregister()
+                state = try await access.withStore(allowChoosing: true) {
+                    try $0.choose(.manual, updatingBackground: true)
+                }
+                confirmed = true
+                try await registration.run()
+                await refresh()
+                if state.backgroundUpdateRequested == true || status == .unavailable {
+                    errorMessage = "已切回仅手动。macOS 未能移除后台项目。"
                 }
             } catch {
-                if state.mode == .manual {
-                    errorMessage = "已停止自动换图。后台项目可在系统设置中移除。"
-                } else {
-                    errorMessage = error.localizedDescription
-                }
+                errorMessage = confirmed
+                    ? "已切回仅手动。macOS 未能移除后台项目。"
+                    : "无法确认自动换图已停止。请重新授权目录，或在系统设置中关闭后台运行。"
             }
         }
-        status = registration.status
     }
 
     func openSettings() { registration.openSettings() }
 
     var message: String? {
         if let errorMessage { return errorMessage }
-        guard store != nil else { return sharedStoreUnavailableMessage }
         guard state.mode == .daily else { return nil }
         switch status {
-        case .requiresApproval: return "等待 macOS 允许后台运行。"
-        case .notRegistered: return "后台项目尚未注册，请重新启用每日自动。"
-        case .unavailable: return "后台项目暂不可用。"
+        case .requiresApproval: return "请在系统设置中允许 BingWallpaperLight 后台运行，再点击「每日自动」。"
+        case .notRegistered: return "后台项目尚未启动，请再次点击「每日自动」。"
+        case .unavailable: return "后台助手暂不可用。请将 App 放入「应用程序」并检查后台权限。"
         case .enabled:
             switch state.feedback {
             case .applied: return "今日壁纸已自动更换。"
@@ -126,49 +110,52 @@ final class DailyWallpaperModeController {
         }
     }
 
-    private var sharedStoreUnavailableMessage: String {
-        "当前安装包支持手动换图。每日自动需要具有应用组授权的签名版本。"
-    }
+    private static let directoryAuthorization = "每日自动需要访问专用设置目录。请再次点击「每日自动」授权。"
 }
 
 struct DailyWallpaperControls: View {
+    @Environment(\.scenePhase) private var scenePhase
     let controller: DailyWallpaperModeController
     let target: () -> DisplayTarget?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Picker("壁纸更换模式", selection: Binding(
-                get: { controller.state.mode },
-                set: { controller.select($0, display: $0 == .daily ? target()?.persistentID : nil) }
-            )) {
-                Text("每日自动").tag(WallpaperChangeMode.daily)
-                Text("仅手动").tag(WallpaperChangeMode.manual)
+            HStack {
+                modeButton("每日自动", mode: .daily, identifier: "gallery.dailyWallpaper")
+                modeButton("仅手动", mode: .manual, identifier: "gallery.manualWallpaper")
             }
-            .pickerStyle(.segmented)
-            .fixedSize(horizontal: true, vertical: false)
+            .disabled(controller.isBusy)
             .accessibilityIdentifier("gallery.wallpaperMode")
 
             if let message = controller.message {
                 Text(message).font(.callout).foregroundStyle(.secondary)
             }
-            if controller.state.mode == .daily {
-                switch controller.status {
-                case .requiresApproval:
-                    Button("打开系统设置") { controller.openSettings() }
-                case .notRegistered:
-                    Button("重试启用") { controller.select(.daily, display: controller.state.displayUUID) }
-                case .enabled, .unavailable:
-                    EmptyView()
-                }
+            if controller.status == .requiresApproval || controller.status == .unavailable {
+                Button("打开系统设置") { controller.openSettings() }
             }
         }
         .task {
-            controller.refresh()
+            await controller.refreshBackground()
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(5)) }
                 catch { return }
-                if controller.state.mode == .daily { controller.refresh() }
+                if controller.state.mode == .daily && !controller.isBusy { await controller.refresh() }
             }
         }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await controller.refreshBackground() } }
+        }
+    }
+
+    private func modeButton(_ title: String, mode: WallpaperChangeMode, identifier: String) -> some View {
+        let selected = controller.state.mode == mode
+        return Button(title) {
+            let display = mode == .daily ? target()?.persistentID : nil
+            Task { await controller.select(mode, display: display) }
+        }
+        .buttonStyle(.bordered)
+        .tint(selected ? .accentColor : .secondary)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier(identifier)
     }
 }
