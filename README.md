@@ -1,110 +1,43 @@
-# {Project Name}
+# BingWallpaperLight
 
-> {一句话描述这个产品做什么}
+<img src="apps/BingWallpaperLight/Sources/App/Resources/AppIcon.png" alt="BingWallpaperLight 应用图标" width="128" />
 
-> **SpecRocket 框架版本**：4.2.6
+轻量的 macOS 必应壁纸浏览器。查看 Bing 中国区的最新推荐和历史壁纸，全屏试用，或一键应用到当前窗口所在的屏幕。喜欢的图片可下载为 4K 原图，并在访达中打开。
 
----
+## 安装
 
-## 快速开始
+1. 从 [GitHub Releases](https://github.com/Toketec/BingWallpaperLight/releases/latest) 下载 DMG。
+2. 打开磁盘映像，把 **BingWallpaperLight** 拖到「应用程序」。
+3. 打开应用并选图。首次点击「下载」时，选择用来保存原图的文件夹。
 
-```bash
-# 安装
-pnpm install
+系统要求为 macOS 14 或更新版本。通用安装包支持 Apple 芯片和 Intel Mac。发行包使用临时签名（ad hoc），未做 Apple 公证。
 
-# 开发
-pnpm dev
+## 从源码构建
 
-# 构建
-pnpm build
+需要 Xcode 16 或更新版本。在仓库根目录执行：
 
-# 类型检查
-pnpm typecheck
-```
+~~~sh
+xcodebuild \
+  -project apps/BingWallpaperLight/BingWallpaperLight.xcodeproj \
+  -scheme BingWallpaperLight \
+  -configuration Release \
+  -destination 'generic/platform=macOS' \
+  build
+~~~
 
----
-
-## 目录结构
-
-```
-├── docs/                         # ★ 稳定层 — 全版本通用产品文档
-│   ├── product-overview.md       # 产品概览
-│   ├── non-functional-reqs.md    # 非功能需求
-│   ├── visual-design.md          # 视觉设计规范
-│   ├── whitepaper.md             # 白皮书（愿景/定位/理念）
-│   └── (可选) competition-strategy.md / judge-qa.md
-│
-├── sprints/                      # ★ 迭代层 — 每次迭代的完整容器
-│   ├── _template/                # sprint 模板（docs/ + specs/）
-│   └── sp-001-冲刺名/            # 具体冲刺：docs/（产品设计）+ specs/（技术规格）
-│       ├── docs/
-│       └── specs/
-│           ├── _template/
-│           └── spec-001-前端xxx/ # 多个规格共同促成本次迭代（可并行开发）
-│
-├── architecture/                 # ★ 当前技术架构（最多 3 份 Markdown，不设 README）
-│   ├── architecture.md           # 项目代码服务、模块、边界、调用关系与技术约束
-│   ├── data-model.md             # 当前实体、关系、数据归属与演进约束
-│   ├── runtime.md                # 中间件、外部服务、部署形态、配置、可用性与恢复边界
-│   └── adrs/                     # 架构决策历史（单文件、不可变）
-│       └── _template.md
-│
-├── apps/                         # 前端/客户端应用（纯代码域，直接放框架项目）
-│   └── {app-name}/
-│
-├── businesses/                   # 后端业务服务（纯代码域，直接放框架项目）
-│   └── {service-name}/
-│
-├── tools/                        # 工作流类工具/脚本（纯代码域，直接放框架项目）
-│   └── {tool-name}/
-│
-├── assets/                       # ★ 运营资产 — 被系统/业务直接引用的文件
-│   ├── configs/                  # 配置模板库（.env.example、nginx 模板）
-│   ├── interfaces/               # 对外接口（OpenAPI、API 契约、SDK）
-│   ├── standards/                # 规范库（编码规范、数据字典、术语表）
-│   └── manuals/                  # 说明文档（部署/运维手册、FAQ）
-│
-├── scripts/                      # 项目工具脚本
-│   ├── bootstrap-project.sh      # ★ 核心脚本：创建新项目/迁移老项目
-│   └── make-pptx.js
-│
-├── .gitignore
-├── AGENTS.md                     # AI 协作规范（开发用）
-├── CLAUDE.md                     # Claude Code 入口（引用 AGENTS.md）
-└── README.md                     # 本文件
-```
-
-> **开发规范详见**: `AGENTS.md`（AI 协作入口）和 [ssot-convention.zh.md](https://github.com/Toketec/SpecRocket/blob/main/ssot-convention.zh.md)（完整团队规范，位于 SpecRocket 主仓库）
-
----
-
-## 技术栈
-
-| 层 | 技术 |
-|:---|:-----|
-| 前端 | {React / Vue / ...} |
-| 后端 | {Node.js / Go / ...} |
-| 数据库 | {PostgreSQL / MySQL / ...} |
-| 部署 | {Docker / K8s / ...} |
-
----
-
-## 团队
-
-| 角色 | 负责人 |
-|:----|:------|
-| PM / 产品 | @{name} |
-| TL / 技术 | @{name} |
-| Dev / 开发 | @{name} |
-| QA / 测试 | @{name} |
-
----
+在 Xcode 打开同一个工程也可以直接运行。使用共享的 BingWallpaperLight scheme 执行 XCTest。
 
 ## 项目进度
 
-> 本节是项目整体功能进度的唯一维护位置，只记录粗粒度能力，不描述实现细节。规格内的任务与验收状态分别在 `tasks.md`、`check.md` 维护。
+| 功能 | 状态 |
+| --- | --- |
+| 最新推荐、按月浏览历史 | 已实现 |
+| 全屏试用 | 已实现 |
+| 应用桌面墙纸、4K 留存和访达定位 | 已实现 |
+| 多显示器和目录授权真机签收 | 待完成 |
 
-| 能力 | 状态 |
-|:-----|:----:|
-| {核心能力 1} | ☐ |
-| {核心能力 2} | ☐ |
+产品与技术说明见 [docs](docs/)、[architecture](architecture/) 和 [首个 Sprint](sprints/sp-001-壁纸浏览与应用/)。
+
+## 许可
+
+项目采用 [MIT 许可证](LICENSE)，并保留 SpecRocket 项目骨架的版权声明。Bing 壁纸的版权归原权利人所有。

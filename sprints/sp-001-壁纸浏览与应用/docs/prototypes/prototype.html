@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BingWallpaperLight 交互原型</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    font: 14px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    --ink: #20282b;
+    --muted: #596568;
+    --canvas: #e4e9e8;
+    --panel: #fff;
+    --sidebar: #f1f4f3;
+    --border: #d9e0de;
+    --accent: #176356;
+    --selection: #deede8;
+    --button: #f1f4f3;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ink: #e9f1ee;
+      --muted: #aab8b5;
+      --canvas: #161d1e;
+      --panel: #222b2c;
+      --sidebar: #293435;
+      --border: #3e4c4d;
+      --accent: #176356;
+      --selection: #36534c;
+      --button: #344143;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--ink); background: var(--canvas); }
+  h1, h2, p { margin: 0; }
+  button, select {
+    font: inherit;
+    color: inherit;
+    background: var(--button);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 14px;
+  }
+  button { cursor: pointer; }
+  button:hover { background: var(--selection); }
+  button:focus-visible, select:focus-visible {
+    outline: 2px solid #3a9d86;
+    outline-offset: 2px;
+  }
+  [hidden] { display: none !important; }
+  .window {
+    width: min(1140px, calc(100% - 48px));
+    margin: clamp(24px, 6vh, 64px) auto;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 20px 70px rgb(18 35 33 / 13%);
+  }
+  .titlebar {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--border);
+  }
+  h1 { font-size: 16px; }
+  .titlebar span, .date, .status { color: var(--muted); }
+  .layout { display: grid; grid-template-columns: 222px minmax(0, 1fr); }
+  .sidebar {
+    background: var(--sidebar);
+    padding: 16px;
+    border-right: 1px solid var(--border);
+  }
+  nav { display: grid; gap: 5px; }
+  nav button, .entry { text-align: left; border-color: transparent; }
+  [aria-pressed="true"] { background: var(--selection); font-weight: 600; }
+  #history { margin-top: 20px; }
+  #month { width: 100%; }
+  #entries { display: grid; gap: 5px; margin-top: 10px; }
+  .entry { display: flex; gap: 10px; align-items: center; padding: 6px; }
+  .entry img { width: 56px; height: 36px; object-fit: cover; border-radius: 5px; }
+  .detail { padding: 24px; min-width: 0; }
+  #main-image {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    border-radius: 10px;
+    background: var(--sidebar);
+  }
+  .details-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 16px;
+  }
+  h2 { font-size: 20px; line-height: 1.35; }
+  .date { display: block; margin-bottom: 4px; font-size: 13px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .primary { background: var(--accent); border-color: var(--accent); color: white; }
+  .primary:hover { background: #217666; }
+  .status { padding-top: 12px; min-height: 30px; }
+  #empty { min-height: 270px; display: grid; place-items: center; color: var(--muted); }
+  #preview {
+    position: fixed;
+    inset: 0;
+    margin: 0;
+    padding: 0;
+    width: 100vw;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    border: 0;
+    background: #050707;
+  }
+  #preview-image { display: block; width: 100%; height: 100%; object-fit: cover; }
+  #close-preview {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+    background: #181c1ce8;
+    color: white;
+    border-color: #ffffff60;
+  }
+
+  @media (max-width: 700px) {
+    .window { width: calc(100% - 20px); margin: 10px auto; }
+    .layout { grid-template-columns: 1fr; }
+    .titlebar, .sidebar, .detail { padding: 14px; }
+    .sidebar { border-right: 0; border-bottom: 1px solid var(--border); }
+    nav { grid-template-columns: 1fr 1fr; }
+    #entries { grid-template-columns: repeat(auto-fit, minmax(106px, 1fr)); }
+  }
+</style>
+</head>
+<body>
+<main class="window">
+  <header class="titlebar">
+    <h1>BingWallpaperLight</h1>
+    <span>中国区每日壁纸</span>
+  </header>
+  <div class="layout">
+    <aside class="sidebar">
+      <nav aria-label="壁纸推荐">
+        <button id="latest-button" type="button" aria-pressed="true">最新推荐</button>
+        <button id="history-button" type="button" aria-pressed="false">历史推荐</button>
+      </nav>
+      <div id="history" hidden>
+        <select id="month" aria-label="历史月份">
+          <option value="2026-11">2026 年 11 月</option>
+          <option value="2026-10">2026 年 10 月</option>
+        </select>
+        <div id="entries"></div>
+      </div>
+    </aside>
+    <section class="detail" aria-label="所选壁纸">
+      <div id="wallpaper">
+        <img id="main-image" src="https://www.bing.com/th?id=OHR.VltavaPrague_ZH-CN9898139716_1280x720.jpg" alt="布拉格老城区与伏尔塔瓦河">
+        <div class="details-bar">
+          <div>
+            <time class="date" id="date" datetime="2026-11-28">2026 年 11 月 28 日</time>
+            <h2 id="title">布拉格老城区与伏尔塔瓦河</h2>
+          </div>
+          <div class="actions">
+            <button id="try" type="button">试用</button>
+            <button id="apply" class="primary" type="button">应用</button>
+            <button id="download" type="button">下载</button>
+          </div>
+        </div>
+        <p id="status" class="status" role="status"></p>
+      </div>
+      <p id="empty" hidden>该月份暂无可浏览的推荐。</p>
+    </section>
+  </div>
+</main>
+<dialog id="preview" aria-label="全屏试用">
+  <img id="preview-image" alt="">
+  <button id="close-preview" type="button" autofocus>退出试用 · Esc</button>
+</dialog>
+<script>
+  const wallpapers = [
+    { date: "2026-11-28", image: "https://www.bing.com/th?id=OHR.VltavaPrague_ZH-CN9898139716_1280x720.jpg", title: "布拉格老城区与伏尔塔瓦河" },
+    { date: "2026-11-25", image: "https://www.bing.com/th?id=OHR.SunsetPoint_ZH-CN5737034685_1280x720.jpg" },
+    { date: "2026-11-24", image: "https://www.bing.com/th?id=OHR.CairngormsSquirrel_ZH-CN0941302869_1280x720.jpg" },
+    { date: "2026-11-23", image: "https://www.bing.com/th?id=OHR.FibonacciFern_ZH-CN3882237848_1280x720.jpg" },
+  ];
+  const dateFormat = new Intl.DateTimeFormat("zh-CN", { dateStyle: "long", timeZone: "UTC" });
+  const latestButton = document.querySelector("#latest-button");
+  const historyButton = document.querySelector("#history-button");
+  const historyPanel = document.querySelector("#history");
+  const month = document.querySelector("#month");
+  const entries = document.querySelector("#entries");
+  const detail = document.querySelector("#wallpaper");
+  const empty = document.querySelector("#empty");
+  const photo = document.querySelector("#main-image");
+  const date = document.querySelector("#date");
+  const title = document.querySelector("#title");
+  const status = document.querySelector("#status");
+  const tryButton = document.querySelector("#try");
+  const preview = document.querySelector("#preview");
+  const previewImage = document.querySelector("#preview-image");
+  const downloaded = new Set();
+  let selected = wallpapers[0];
+  let enteredFullscreen = false;
+
+  function showWallpaper(wallpaper) {
+    selected = wallpaper;
+    detail.hidden = !wallpaper;
+    empty.hidden = Boolean(wallpaper);
+    status.textContent = "";
+    if (!wallpaper) return;
+
+    photo.src = wallpaper.image;
+    photo.alt = wallpaper.title ?? "Bing 每日推荐壁纸";
+    date.dateTime = wallpaper.date;
+    date.textContent = dateFormat.format(new Date(wallpaper.date));
+    title.textContent = wallpaper.title ?? "每日推荐";
+    for (const entry of entries.children) {
+      entry.setAttribute("aria-pressed", entry.dataset.date === wallpaper.date);
+    }
+  }
+
+  function showMonth() {
+    const results = wallpapers.slice(1).filter(wallpaper => wallpaper.date.startsWith(month.value));
+    entries.replaceChildren();
+    for (const wallpaper of results) {
+      const button = document.createElement("button");
+      const thumbnail = document.createElement("img");
+      const label = document.createElement("span");
+      button.type = "button";
+      button.className = "entry";
+      button.dataset.date = wallpaper.date;
+      thumbnail.src = wallpaper.image;
+      thumbnail.alt = "";
+      label.textContent = dateFormat.format(new Date(wallpaper.date)).replace("2026年", "");
+      button.append(thumbnail, label);
+      button.addEventListener("click", () => showWallpaper(wallpaper));
+      entries.append(button);
+    }
+    showWallpaper(results[0]);
+  }
+
+  function setHistory(open) {
+    latestButton.setAttribute("aria-pressed", !open);
+    historyButton.setAttribute("aria-pressed", open);
+    historyPanel.hidden = !open;
+    if (open) showMonth();
+    else showWallpaper(wallpapers[0]);
+  }
+
+  latestButton.addEventListener("click", () => setHistory(false));
+  historyButton.addEventListener("click", () => setHistory(true));
+  month.addEventListener("change", showMonth);
+
+  tryButton.addEventListener("click", () => {
+    previewImage.src = selected.image;
+    previewImage.alt = photo.alt;
+    preview.showModal();
+    if (document.fullscreenEnabled) {
+      preview.requestFullscreen().catch(() => {});
+    }
+  });
+
+  document.querySelector("#close-preview").addEventListener("click", () => preview.close());
+  document.addEventListener("fullscreenchange", () => {
+    if (document.fullscreenElement === preview) {
+      enteredFullscreen = true;
+    } else if (enteredFullscreen) {
+      enteredFullscreen = false;
+      if (preview.open) preview.close();
+    }
+  });
+  preview.addEventListener("close", () => {
+    if (document.fullscreenElement === preview) {
+      document.exitFullscreen().catch(() => {});
+    }
+    tryButton.focus();
+  });
+
+  document.querySelector("#apply").addEventListener("click", () => {
+    status.textContent = "模拟结果 · 已应用为桌面墙纸";
+  });
+  document.querySelector("#download").addEventListener("click", () => {
+    const filename = "Bing-" + selected.date + "-zh-CN.jpg";
+    status.textContent = downloaded.has(selected.date)
+      ? "模拟结果 · 已有原图 " + filename
+      : "模拟结果 · 已保存到 bing wallpaper/" + filename;
+    downloaded.add(selected.date);
+  });
+</script>
+</body>
+</html>

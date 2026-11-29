@@ -4,3 +4,6 @@ scripts/
 .DS_Store
 *.local
 .env
+/dist/
+xcuserdata/
+/sprints/sp-001-壁纸浏览与应用/docs/prototypes/images/
