@@ -107,19 +107,24 @@ struct DailyWallpaperControls: View {
     let target: () -> DisplayTarget?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        HStack(spacing: 12) {
             HStack {
                 modeButton("每日自动", mode: .daily, identifier: "gallery.dailyWallpaper")
                 modeButton("仅手动", mode: .manual, identifier: "gallery.manualWallpaper")
             }
+            .fixedSize(horizontal: true, vertical: false)
             .disabled(controller.isBusy)
             .accessibilityIdentifier("gallery.wallpaperMode")
 
             if let message = controller.message {
-                Text(message).font(.callout).foregroundStyle(.secondary)
+                Text(message)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if controller.status == .requiresApproval || controller.status == .unavailable {
                 Button("打开系统设置") { controller.openSettings() }
+                    .fixedSize(horizontal: true, vertical: false)
             }
         }
         .task {

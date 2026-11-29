@@ -133,6 +133,7 @@ struct GalleryView: View {
             .padding(24)
             .frame(maxWidth: .infinity, alignment: .center)
         }
+        .scrollIndicators(.hidden)
         .background(Color(nsColor: .windowBackgroundColor))
     }
 
