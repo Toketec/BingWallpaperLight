@@ -8,15 +8,15 @@ struct BingWallpaperLightApp: App {
 
     init() {
         let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
-        let automation = UserWallpaperAutomationAccess()
+        let automation = isTesting ? nil : WallpaperAutomationStore(directory: WallpaperAutomationStore.userDirectory)
         _dailyWallpaper = State(initialValue: DailyWallpaperModeController(
-            access: automation, registration: SystemWallpaperBackgroundRegistration()
+            store: automation, registration: SystemWallpaperBackgroundRegistration()
         ))
         let sharedCache = WallpaperCache()
         let images = BingImageProvider(cache: sharedCache)
         let actions = SystemWallpaperActions(
             archive: WallpaperArchive(folderAccess: ArchiveFolderAccess(), images: images),
-            desktop: DesktopWallpaperApplier(images: images), automation: isTesting ? nil : automation
+            desktop: DesktopWallpaperApplier(images: images), automation: automation
         )
         _gallery = State(initialValue: GalleryModel(
             catalog: CatalogService(cache: sharedCache),
@@ -42,24 +42,20 @@ struct BingWallpaperLightApp: App {
 private struct SystemWallpaperActions: WallpaperActions {
     let archive: WallpaperArchive
     let desktop: DesktopWallpaperApplier
-    let automation: (any WallpaperAutomationAccess)?
+    let automation: WallpaperAutomationStore?
 
     func apply(_ wallpaper: Wallpaper, target: DisplayTarget) async throws {
-        if let automation {
-            do {
-                try await automation.withStore(allowChoosing: false) { store in
-                    try await desktop.apply(wallpaper, target: target) { _, install in
-                        do {
-                            try store.withLock { _ in try install() }
-                        } catch WallpaperAutomationStoreError.unavailable {
-                            try install()
-                        }
-                    }
+        try await desktop.apply(wallpaper, target: target) { _, install in
+            if let automation {
+                do {
+                    try automation.withLock { _ in try install() }
+                    return
+                } catch WallpaperAutomationStoreError.unavailable {
+                    // Manual application also works before the automation directory is created.
                 }
-                return
-            } catch ArchiveFolderError.folderUnavailable {}
+            }
+            try install()
         }
-        try await desktop.apply(wallpaper, target: target)
     }
 
     func download(_ wallpaper: Wallpaper) async throws -> ArchiveReceipt {

@@ -20,7 +20,7 @@
 | 应用缓存 `Caches/BingWallpaperLight/catalog-v1/` | 近期目录和按月历史的最后一份可用快照，包含获取时刻。 | 按来源及月份分键；通过原子替换保存已解析数据。缓存支持降级，返回时标明状态。 |
 | 应用缓存 `Caches/BingWallpaperLight/images-v1/` | 浏览图与 UHD 的可清理副本，键为 `imageID + variant`。 | 提交前验证文件格式和像素尺寸，调用方遇缓存丢失可以重取。过期、损坏及回收由应用管理。 |
 | 应用支持目录 `Application Support/BingWallpaperLight/Applied/` | macOS 桌面使用的长期图片，键为平台认可的 Bing 图片标识。 | 独立于缓存和用户收藏，成功应用后保留文件。保留此前应用文件，直至系统引用范围能够可靠判断。 |
-| `UserDefaults` | 应用范围的归档目录和自动换图目录安全作用域书签。 | 用户授权后保存。再次启动时解析，失效或目录不可用时重新授权。 |
+| `UserDefaults` | 应用范围的归档目录安全作用域书签。 | 用户授权后保存。再次启动时解析，失效或目录不可用时重新授权。 |
 | 自动换图专用目录的状态与锁 | 持久保存自动模式和每日结果。 | 状态原子发布，模式切换与系统调用共用提交锁。 |
 | 用户授权的 `bing wallpaper` 目录 | 用户独立持有的永久 4K JPEG 收藏，可以从访达访问。 | 文件是归档结果的权威，按[归档文件契约](../assets/interfaces/wallpaper-archive-files.md)复用或写入。 |
 

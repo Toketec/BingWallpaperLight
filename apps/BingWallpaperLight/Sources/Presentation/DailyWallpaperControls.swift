@@ -7,11 +7,11 @@ final class DailyWallpaperModeController {
     private(set) var state = WallpaperAutomationState.initial
     private(set) var errorMessage: String?
     private(set) var isBusy = false
-    private let access: any WallpaperAutomationAccess
+    private let store: WallpaperAutomationStore?
     private let registration: any WallpaperBackgroundRegistration
 
-    init(access: any WallpaperAutomationAccess, registration: any WallpaperBackgroundRegistration) {
-        self.access = access
+    init(store: WallpaperAutomationStore?, registration: any WallpaperBackgroundRegistration) {
+        self.store = store
         self.registration = registration
     }
 
@@ -19,8 +19,8 @@ final class DailyWallpaperModeController {
         state.backgroundUpdateRequested == true ? .notRegistered : (state.backgroundStatus ?? .notRegistered)
     }
 
-    func refresh() async {
-        if let stored = try? await access.withStore(allowChoosing: false, { try $0.read() }) {
+    func refresh() {
+        if let stored = try? store?.read() {
             state = stored
         }
     }
@@ -29,63 +29,53 @@ final class DailyWallpaperModeController {
         guard !isBusy else { return }
         isBusy = true
         defer { isBusy = false }
-        await refresh()
+        refresh()
         guard state.mode == .daily else { return }
         try? await registration.run()
-        await refresh()
+        refresh()
     }
 
     func select(_ mode: WallpaperChangeMode, display: UUID?) async {
-        guard !isBusy else { return }
+        guard !isBusy, let store else { return }
         isBusy = true
         errorMessage = nil
         defer { isBusy = false }
 
+        refresh()
+        let directoryExists = FileManager.default.fileExists(atPath: store.directory.path)
         if mode == .daily {
-            guard let display else {
+            let target = status == .requiresApproval ? state.displayUUID ?? display : display
+            guard let target else {
                 errorMessage = "无法识别窗口所在屏幕，请重试。"
                 return
             }
             do {
-                do {
-                    state = try await access.withStore(allowChoosing: false) {
-                        try $0.choose(.daily, display: display, updatingBackground: true)
-                    }
-                } catch ArchiveFolderError.folderUnavailable {
+                if !directoryExists {
                     try await registration.run()
-                    state = try await access.withStore(allowChoosing: true) {
-                        try $0.choose(.daily, display: display, updatingBackground: true)
-                    }
                 }
+                state = try store.choose(.daily, display: target, updatingBackground: true)
                 try await registration.run()
-                await refresh()
-            } catch is CancellationError {
-                errorMessage = Self.directoryAuthorization
-            } catch ArchiveFolderError.folderUnavailable {
-                errorMessage = Self.directoryAuthorization
-            } catch ArchiveFolderError.authorizationFailed {
-                errorMessage = Self.directoryAuthorization
-            } catch WallpaperAutomationStoreError.unavailable {
-                errorMessage = Self.directoryAuthorization
+                refresh()
+            } catch let error as WallpaperAutomationStoreError {
+                errorMessage = error.localizedDescription
             } catch {
                 errorMessage = "无法启动后台助手。请允许 App 和助手运行，再点击「每日自动」。"
             }
         } else {
+            guard directoryExists else { return }
             var confirmed = false
             do {
-                state = try await access.withStore(allowChoosing: true) {
-                    try $0.choose(.manual, updatingBackground: true)
-                }
+                state = try store.choose(.manual, updatingBackground: true)
                 confirmed = true
                 try await registration.run()
-                await refresh()
+                refresh()
                 if state.backgroundUpdateRequested == true || status == .unavailable {
                     errorMessage = "已切回仅手动。macOS 未能移除后台项目。"
                 }
             } catch {
                 errorMessage = confirmed
                     ? "已切回仅手动。macOS 未能移除后台项目。"
-                    : "无法确认自动换图已停止。请重新授权目录，或在系统设置中关闭后台运行。"
+                    : "无法确认自动换图已停止。请重试，或在系统设置中关闭后台运行。"
             }
         }
     }
@@ -109,8 +99,6 @@ final class DailyWallpaperModeController {
             }
         }
     }
-
-    private static let directoryAuthorization = "每日自动需要访问专用设置目录。请再次点击「每日自动」授权。"
 }
 
 struct DailyWallpaperControls: View {
@@ -139,7 +127,7 @@ struct DailyWallpaperControls: View {
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(5)) }
                 catch { return }
-                if controller.state.mode == .daily && !controller.isBusy { await controller.refresh() }
+                if controller.state.mode == .daily && !controller.isBusy { controller.refresh() }
             }
         }
         .onChange(of: scenePhase) { _, phase in

@@ -14,7 +14,7 @@ final class DailyWallpaperControlsTests: XCTestCase {
             XCTAssertEqual(try fixture.store.read().displayUUID, display)
             try fixture.store.report(.enabled)
         }
-        let controller = DailyWallpaperModeController(access: AccessFixture(store: fixture.store), registration: service)
+        let controller = DailyWallpaperModeController(store: fixture.store, registration: service)
 
         await controller.select(.daily, display: display)
 
@@ -23,21 +23,28 @@ final class DailyWallpaperControlsTests: XCTestCase {
     }
 
     @MainActor
-    func testPermissionIsRequestedAgainAfterCancellingFolderSelection() async throws {
+    func testOneSelectionPreparesTheDirectoryAndEnablesTheAgent() async throws {
         let fixture = try AutomationStoreFixture()
         defer { fixture.remove() }
+        let directory = fixture.directory.appendingPathComponent("Automation")
+        let store = WallpaperAutomationStore(directory: directory)
         let service = RegistrationFixture()
-        let access = AccessFixture(store: fixture.store)
-        access.canAccess = false
-        let controller = DailyWallpaperModeController(access: access, registration: service)
         let display = UUID()
+        service.onRun = {
+            if !FileManager.default.fileExists(atPath: directory.path) {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+            } else {
+                XCTAssertEqual(try store.read().mode, .daily)
+                XCTAssertEqual(try store.read().displayUUID, display)
+                try store.report(.enabled)
+            }
+        }
+        let controller = DailyWallpaperModeController(store: store, registration: service)
 
         await controller.select(.daily, display: display)
-        await controller.select(.daily, display: display)
 
-        XCTAssertEqual(controller.state.mode, .manual)
-        XCTAssertTrue(controller.message?.contains("授权") == true)
-        XCTAssertEqual(access.prompts, 2)
+        XCTAssertEqual(controller.state.mode, .daily)
+        XCTAssertEqual(controller.status, .enabled)
         XCTAssertEqual(service.invocations, 2)
     }
 
@@ -47,7 +54,7 @@ final class DailyWallpaperControlsTests: XCTestCase {
         defer { fixture.remove() }
         let service = RegistrationFixture()
         service.onRun = { try fixture.store.report(.requiresApproval) }
-        let controller = DailyWallpaperModeController(access: AccessFixture(store: fixture.store), registration: service)
+        let controller = DailyWallpaperModeController(store: fixture.store, registration: service)
         let display = UUID()
 
         await controller.select(.daily, display: display)
@@ -60,7 +67,7 @@ final class DailyWallpaperControlsTests: XCTestCase {
         XCTAssertEqual(service.settingsOpened, 1)
 
         service.onRun = { try fixture.store.report(.enabled) }
-        await controller.select(.daily, display: display)
+        await controller.select(.daily, display: UUID())
         XCTAssertEqual(controller.status, .enabled)
         XCTAssertEqual(controller.state.displayUUID, display)
     }
@@ -76,7 +83,7 @@ final class DailyWallpaperControlsTests: XCTestCase {
             XCTAssertEqual(try fixture.store.read().mode, .manual)
             throw CocoaError(.featureUnsupported)
         }
-        let controller = DailyWallpaperModeController(access: AccessFixture(store: fixture.store), registration: service)
+        let controller = DailyWallpaperModeController(store: fixture.store, registration: service)
 
         await controller.select(.manual, display: nil)
 
@@ -90,34 +97,12 @@ final class DailyWallpaperControlsTests: XCTestCase {
         let fixture = try AutomationStoreFixture()
         defer { fixture.remove() }
         let service = RegistrationFixture()
-        let controller = DailyWallpaperModeController(access: AccessFixture(store: fixture.store), registration: service)
+        let controller = DailyWallpaperModeController(store: fixture.store, registration: service)
 
         await controller.select(.daily, display: nil)
 
         XCTAssertEqual(try fixture.store.read().mode, .manual)
         XCTAssertEqual(service.invocations, 0)
-    }
-}
-
-@MainActor
-private final class AccessFixture: WallpaperAutomationAccess {
-    let store: WallpaperAutomationStore
-    var canAccess = true
-    private(set) var prompts = 0
-
-    init(store: WallpaperAutomationStore) { self.store = store }
-
-    func withStore<Result>(
-        allowChoosing: Bool, _ operation: (WallpaperAutomationStore) async throws -> Result
-    ) async throws -> Result {
-        guard canAccess else {
-            if allowChoosing {
-                prompts += 1
-                throw CancellationError()
-            }
-            throw ArchiveFolderError.folderUnavailable
-        }
-        return try await operation(store)
     }
 }
 

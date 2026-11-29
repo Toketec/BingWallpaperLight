@@ -1,6 +1,6 @@
 # 壁纸自动更换状态契约
 
-主 App 写入用户选择与目标显示器。后台代理读取选择，并写入当天的自动应用结果。两者使用当前用户的 `~/Library/Application Support/BingWallpaperLight/Automation`。主 App 需获得该目录的安全作用域访问。状态文件为 wallpaper-automation-v1.json，协调锁为 wallpaper-automation.lock。锁文件保持固定名称，状态文件通过原子替换发布。
+主 App 写入用户选择与目标显示器。后台代理读取选择，并写入当天的自动应用结果。两者使用当前用户的 `~/Library/Application Support/BingWallpaperLight/Automation`。主 App 的沙盒读写权限限于上述固定目录。状态文件为 wallpaper-automation-v1.json，协调锁为 wallpaper-automation.lock。锁文件保持固定名称，状态文件通过原子替换发布。
 
 | 字段 | 生产方 | 语义 |
 | --- | --- | --- |

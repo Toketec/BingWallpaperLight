@@ -19,7 +19,7 @@ flowchart LR
     Archive --> Folder[用户授权归档目录]
     Desktop --> Images
     Desktop --> AppKit[NSWorkspace]
-    UI --> Preferences[用户授权目录中的模式与目标]
+    UI --> Preferences[专用状态目录中的模式与目标]
     Agent[每日代理] --> Preferences
     Agent --> Catalog
     Agent --> Desktop
