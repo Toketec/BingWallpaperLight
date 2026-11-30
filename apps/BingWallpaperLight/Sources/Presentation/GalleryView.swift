@@ -4,6 +4,7 @@ struct GalleryView: View {
     @State private var display = DisplayContext()
     @State private var preview = FullscreenPreviewController()
     @State private var previewError: String?
+    @State private var showsApplyFeedback = false
     @FocusState private var trialFocused: Bool
     let model: GalleryModel
     let dailyWallpaper: DailyWallpaperModeController
@@ -28,10 +29,22 @@ struct GalleryView: View {
         }
         .navigationSplitViewStyle(.balanced)
         .frame(minWidth: 690, minHeight: 500)
-        .onChange(of: model.selectedWallpaper) { _, _ in previewError = nil }
+        .onChange(of: model.selectedWallpaper) { _, _ in
+            previewError = nil
+            showsApplyFeedback = false
+        }
+        .onChange(of: display.selection?.id) { _, id in
+            if id != nil && display.hasExplicitSelection { previewError = nil }
+        }
         .onDisappear {
             preview.dismiss(restoreFocus: false)
             model.stopBrowsing()
+        }
+        .task(id: displayedApplyState) {
+            guard case .applied = displayedApplyState else { return }
+            do { try await Task.sleep(for: .seconds(3)) }
+            catch { return }
+            if !Task.isCancelled { showsApplyFeedback = false }
         }
     }
 
@@ -106,35 +119,47 @@ struct GalleryView: View {
     }
 
     private var detail: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+        GeometryReader { viewport in
+            let padding: CGFloat = 16
+            VStack(alignment: .leading, spacing: 12) {
                 heading
-                DailyWallpaperControls(controller: dailyWallpaper) { display.capture() }
+                DailyWallpaperControls(controller: dailyWallpaper) {
+                    let target = display.capture()
+                    return (target?.id, display.hasExplicitSelection)
+                }
                 catalogNotice
                 if let wallpaper = model.selectedWallpaper {
                     picture
-                    ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .top, spacing: 20) {
-                            information(for: wallpaper)
-                            Spacer(minLength: 8)
-                            actions.fixedSize(horizontal: true, vertical: false)
-                        }
-                        VStack(alignment: .leading, spacing: 16) {
-                            information(for: wallpaper)
-                            actions
-                        }
-                    }
-                    feedback
+                        .layoutPriority(-1)
+                    wallpaperFooter(for: wallpaper)
                 } else {
                     emptyGallery
                 }
             }
-            .frame(maxWidth: 1000, alignment: .leading)
-            .padding(24)
-            .frame(maxWidth: .infinity, alignment: .center)
+            .frame(width: max(0, min(1000, viewport.size.width - 2 * padding)),
+                   height: max(0, viewport.size.height - 2 * padding), alignment: .topLeading)
+            .padding(padding)
+            .frame(maxWidth: .infinity, alignment: .top)
         }
-        .scrollIndicators(.hidden)
         .background(Color(nsColor: .windowBackgroundColor))
+    }
+
+    private func wallpaperFooter(for wallpaper: Wallpaper) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: 12) {
+                    information(for: wallpaper)
+                    Spacer(minLength: 8)
+                    actions.fixedSize(horizontal: true, vertical: false)
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    information(for: wallpaper)
+                    actions
+                }
+            }
+            feedback
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var heading: some View {
@@ -228,39 +253,60 @@ struct GalleryView: View {
                 )
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 300)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var picture: some View {
-        ZStack {
-            Color(nsColor: .underPageBackgroundColor)
-            if let picture = model.picture {
-                Image(decorative: picture.pixels, scale: 1)
-                    .resizable()
-                    .scaledToFit()
-                    .accessibilityLabel(model.selectedWallpaper?.title ?? "所选壁纸")
-                    .accessibilityIdentifier("gallery.picture")
-            } else if case .failed(let message) = model.pictureLoad {
-                VStack(spacing: 12) {
-                    Label("无法加载图片", systemImage: "photo")
-                        .font(.headline)
-                    Text(message)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                    Button("重试图片") { model.retryPicture() }
+        GeometryReader { geometry in
+            let aspectRatio = 16.0 / 9.0
+            let width = max(0, min(geometry.size.width, geometry.size.height * aspectRatio))
+            ZStack {
+                Color(nsColor: .underPageBackgroundColor)
+                if let picture = model.picture {
+                    Image(decorative: picture.pixels, scale: 1)
+                        .resizable()
+                        .scaledToFit()
+                        .accessibilityLabel(model.selectedWallpaper?.title ?? "所选壁纸")
+                        .accessibilityIdentifier("gallery.picture")
+                } else if case .failed(let message) = model.pictureLoad {
+                    VStack(spacing: 8) {
+                        Label("无法加载图片", systemImage: "photo")
+                            .font(.headline)
+                        Text(message)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                        Button("重试图片") { model.retryPicture() }
+                    }
+                    .padding(12)
+                } else {
+                    ProgressView("正在加载图片…")
                 }
-                .padding(16)
-            } else {
-                ProgressView("正在加载图片…")
             }
+            .frame(width: width, height: width / aspectRatio)
+            .clipShape(.rect(cornerRadius: 12))
+            .overlay {
+                RoundedRectangle(cornerRadius: 12).strokeBorder(.quaternary, lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+            .overlay(alignment: .bottomLeading) {
+                if displayedApplyState != .idle {
+                    operationFeedback(displayedApplyState, name: "应用")
+                        .font(.callout)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(.regularMaterial, in: .rect(cornerRadius: 8))
+                        .accessibilityIdentifier("gallery.applyFeedback")
+                        .padding(10)
+                        .allowsHitTesting(false)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .aspectRatio(16.0 / 9.0, contentMode: .fit)
-        .clipShape(.rect(cornerRadius: 12))
-        .overlay {
-            RoundedRectangle(cornerRadius: 12).strokeBorder(.quaternary, lineWidth: 1)
-                .allowsHitTesting(false)
-        }
+    }
+
+    private var displayedApplyState: GalleryOperationState {
+        showsApplyFeedback ? model.operationState(.apply) : .idle
     }
 
     private func information(for wallpaper: Wallpaper) -> some View {
@@ -289,20 +335,24 @@ struct GalleryView: View {
             } label: {
                 Label("试用", systemImage: "arrow.up.left.and.arrow.down.right")
             }
-            .disabled(model.picture == nil)
+            .disabled(model.picture == nil || display.selection == nil)
             .focusable()
             .focused($trialFocused)
             .help("全屏试用（⌘P）")
             .keyboardShortcut("p")
             .accessibilityIdentifier("gallery.trial")
 
+            DisplayPickerView(display: display)
+
             Button {
-                model.apply(to: display.capture())
+                let target = display.capture()
+                model.apply(to: target?.target, displayName: target?.name)
+                showsApplyFeedback = true
             } label: {
                 Label("应用", systemImage: "desktopcomputer")
             }
             .buttonStyle(.borderedProminent)
-            .disabled(!model.canApply)
+            .disabled(!model.canApply || display.selection == nil)
             .accessibilityIdentifier("gallery.apply")
 
             Button {
@@ -320,10 +370,12 @@ struct GalleryView: View {
         if let previewError {
             Label(previewError, systemImage: "exclamationmark.triangle")
                 .foregroundStyle(.secondary)
+        } else if display.selectedDisplayIsUnavailable {
+            Label("所选显示器已不可用，请重新选择。", systemImage: "exclamationmark.triangle")
+                .foregroundStyle(.secondary)
         }
-        operationFeedback(.apply, name: "应用")
-        operationFeedback(.download, name: "下载")
-        operationFeedback(.reveal, name: "在访达显示")
+        operationFeedback(model.operationState(.download), name: "下载")
+        operationFeedback(model.operationState(.reveal), name: "在访达显示")
         if model.selectedReceipt != nil {
             Button("在访达显示", systemImage: "folder") { model.reveal() }
                 .disabled(!model.canReveal)
@@ -331,14 +383,14 @@ struct GalleryView: View {
     }
 
     @ViewBuilder
-    private func operationFeedback(_ operation: GalleryOperation, name: String) -> some View {
-        switch model.operationState(operation) {
+    private func operationFeedback(_ state: GalleryOperationState, name: String) -> some View {
+        switch state {
         case .idle, .revealed:
             EmptyView()
         case .inProgress:
             ProgressView("\(name)中…").controlSize(.small)
-        case .applied:
-            Label("已应用为桌面墙纸", systemImage: "checkmark.circle")
+        case .applied(let displayName):
+            Label("已应用到\(displayName)", systemImage: "checkmark.circle")
         case .downloaded(let receipt):
             let filename = receipt.fileURL.lastPathComponent
             let message = receipt.disposition == .reused ? "已复用原图 \(filename)" : "已保存原图 \(filename)"
@@ -368,7 +420,9 @@ struct GalleryView: View {
 
         previewError = nil
         do {
-            try preview.present(picture.pixels, on: target, returningTo: window) {
+            try preview.present(picture.pixels, on: target.target, returningTo: window, onDisplayUnavailable: {
+                previewError = FullscreenPreviewError.displayUnavailable.localizedDescription
+            }) {
                 Task { @MainActor in
                     await Task.yield()
                     trialFocused = true

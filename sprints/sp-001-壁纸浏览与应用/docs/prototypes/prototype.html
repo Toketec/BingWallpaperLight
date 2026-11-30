@@ -105,6 +105,53 @@
   .actions { display: flex; flex-wrap: wrap; gap: 8px; }
   .primary { background: var(--accent); border-color: var(--accent); color: white; }
   .primary:hover { background: #217666; }
+  #display-picker {
+    width: min(440px, calc(100% - 28px));
+    padding: 18px;
+    color: var(--ink);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: 0 20px 58px rgb(15 31 29 / 34%);
+  }
+  #display-picker::backdrop { background: rgb(14 25 24 / 28%); }
+  .picker-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .picker-heading h2 { font-size: 16px; }
+  .display-map {
+    position: relative;
+    margin-top: 16px;
+    aspect-ratio: 2.05;
+    border-radius: 10px;
+    background: var(--sidebar);
+  }
+  .display-tile {
+    position: absolute;
+    top: var(--y);
+    left: var(--x);
+    width: var(--width);
+    height: var(--height);
+    display: flex;
+    align-items: flex-end;
+    padding: 0;
+    overflow: hidden;
+    border-radius: 6px;
+    border: 2px solid transparent;
+    background: linear-gradient(150deg, #436763, #1a393c);
+  }
+  .display-tile:hover { border-color: #589d8d; }
+  .display-tile[aria-pressed="true"] { border-color: #3a9d86; box-shadow: 0 0 0 2px var(--selection); }
+  .display-tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .display-tile span {
+    position: relative;
+    width: 100%;
+    padding: 4px;
+    color: white;
+    background: rgb(15 31 29 / 82%);
+    font-size: 11px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
   .status { padding-top: 12px; min-height: 30px; }
   #empty { min-height: 270px; display: grid; place-items: center; color: var(--muted); }
   #preview {
@@ -120,6 +167,15 @@
     background: #050707;
   }
   #preview-image { display: block; width: 100%; height: 100%; object-fit: cover; }
+  #preview-display {
+    position: absolute;
+    top: 20px;
+    left: 20px;
+    color: white;
+    background: #181c1ce8;
+    padding: 8px 12px;
+    border-radius: 8px;
+  }
   #close-preview {
     position: absolute;
     top: 20px;
@@ -173,6 +229,7 @@
             <h2 id="title">布拉格老城区与伏尔塔瓦河</h2>
           </div>
           <div class="actions">
+            <button id="display-target" type="button" aria-haspopup="dialog">目标 · 内建显示器</button>
             <button id="try" type="button">试用</button>
             <button id="apply" class="primary" type="button">应用</button>
             <button id="download" type="button">下载</button>
@@ -184,8 +241,29 @@
     </section>
   </div>
 </main>
+<dialog id="display-picker" aria-labelledby="display-picker-title">
+  <header class="picker-heading">
+    <h2 id="display-picker-title">选择显示器</h2>
+    <button id="close-display-picker" type="button">关闭</button>
+  </header>
+  <div class="display-map" role="group" aria-label="显示器排列">
+    <button class="display-tile" type="button" aria-pressed="false" style="--x: 4%; --y: 4%; --width: 59%; --height: 64%">
+      <img alt="" hidden>
+      <span>横向外接屏</span>
+    </button>
+    <button class="display-tile" type="button" aria-pressed="true" style="--x: 24%; --y: 71%; --width: 25%; --height: 25%">
+      <img alt="" hidden>
+      <span>内建显示器</span>
+    </button>
+    <button class="display-tile" type="button" aria-pressed="false" style="--x: 66%; --y: 4%; --width: 26%; --height: 91%">
+      <img alt="" hidden>
+      <span>纵向外接屏</span>
+    </button>
+  </div>
+</dialog>
 <dialog id="preview" aria-label="全屏试用">
   <img id="preview-image" alt="">
+  <span id="preview-display"></span>
   <button id="close-preview" type="button" autofocus>退出试用 · Esc</button>
 </dialog>
 <script>
@@ -213,12 +291,36 @@
   const dailyMode = document.querySelector("#daily-mode");
   const manualMode = document.querySelector("#manual-mode");
   const modeStatus = document.querySelector("#mode-status");
+  const displayTarget = document.querySelector("#display-target");
+  const displayPicker = document.querySelector("#display-picker");
+  let selectedDisplay = displayPicker.querySelector('[aria-pressed="true"]');
+
+  function displayName() {
+    return selectedDisplay.querySelector("span").textContent;
+  }
+
+  displayTarget.addEventListener("click", () => {
+    displayPicker.showModal();
+    selectedDisplay.focus();
+  });
+  document.querySelector("#close-display-picker").addEventListener("click", () => displayPicker.close());
+  displayPicker.addEventListener("close", () => displayTarget.focus());
+  for (const tile of displayPicker.querySelectorAll(".display-tile")) {
+    tile.addEventListener("click", () => {
+      selectedDisplay.setAttribute("aria-pressed", "false");
+      selectedDisplay = tile;
+      tile.setAttribute("aria-pressed", "true");
+      displayTarget.textContent = "目标 · " + displayName();
+      status.textContent = "";
+      displayPicker.close();
+    });
+  }
 
   function setDailyMode(automatic) {
     dailyMode.setAttribute("aria-pressed", automatic);
     manualMode.setAttribute("aria-pressed", !automatic);
     modeStatus.hidden = !automatic;
-    modeStatus.textContent = automatic ? "模拟结果 · 后台等待当天推荐" : "";
+    modeStatus.textContent = automatic ? "模拟结果 · " + displayName() + "将在后台等待当天推荐" : "";
   }
 
   dailyMode.addEventListener("click", () => setDailyMode(true));
@@ -280,6 +382,7 @@
   tryButton.addEventListener("click", () => {
     previewImage.src = selected.image;
     previewImage.alt = photo.alt;
+    document.querySelector("#preview-display").textContent = "模拟目标 · " + displayName();
     preview.showModal();
     if (document.fullscreenEnabled) {
       preview.requestFullscreen().catch(() => {});
@@ -303,7 +406,10 @@
   });
 
   document.querySelector("#apply").addEventListener("click", () => {
-    status.textContent = "模拟结果 · 已应用为桌面墙纸";
+    const image = selectedDisplay.querySelector("img");
+    image.src = selected.image;
+    image.hidden = false;
+    status.textContent = "模拟结果 · 已应用到" + displayName();
   });
   document.querySelector("#download").addEventListener("click", () => {
     const filename = "Bing-" + selected.date + "-zh-CN.jpg";

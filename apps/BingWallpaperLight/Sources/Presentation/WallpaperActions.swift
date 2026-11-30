@@ -27,7 +27,7 @@ enum GalleryOperation: Hashable {
 enum GalleryOperationState: Equatable {
     case idle
     case inProgress
-    case applied
+    case applied(displayName: String)
     case downloaded(ArchiveReceipt)
     case revealed
     case cancelled

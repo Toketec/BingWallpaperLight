@@ -193,7 +193,7 @@ final class GalleryModelTests: XCTestCase {
         XCTAssertFalse(model.canApply)
         XCTAssertFalse(model.canDownload)
         XCTAssertFalse(model.canReveal)
-        XCTAssertNil(model.apply(to: DisplayTarget(displayID: 7)))
+        XCTAssertNil(model.apply(to: DisplayTarget(displayID: 7, persistentID: UUID()), displayName: "内建显示器"))
         XCTAssertNil(model.download())
         XCTAssertNil(model.reveal())
     }
@@ -209,11 +209,11 @@ final class GalleryModelTests: XCTestCase {
         let model = makeModel(catalog: catalog, images: imageProvider(for: try makeImageFile()), actions: actions)
         await model.start()?.value
 
-        let target = DisplayTarget(displayID: 37)
-        let apply = try XCTUnwrap(model.apply(to: target))
+        let target = DisplayTarget(displayID: 37, persistentID: UUID())
+        let apply = try XCTUnwrap(model.apply(to: target, displayName: "外接显示器"))
         await gate.waitUntilEntered()
         XCTAssertEqual(model.operationState(.apply), .inProgress)
-        XCTAssertNil(model.apply(to: target))
+        XCTAssertNil(model.apply(to: target, displayName: "外接显示器"))
 
         await model.download()?.value
         let receipt = try XCTUnwrap(model.selectedReceipt)
@@ -255,8 +255,8 @@ final class GalleryModelTests: XCTestCase {
         XCTAssertTrue(model.canDownload)
         XCTAssertFalse(model.canReveal)
 
-        await model.apply(to: DisplayTarget(displayID: 8))?.value
-        XCTAssertEqual(model.operationState(.apply), .applied)
+        await model.apply(to: DisplayTarget(displayID: 8, persistentID: UUID()), displayName: "外接显示器")?.value
+        XCTAssertEqual(model.operationState(.apply), .applied(displayName: "外接显示器"))
         await model.download()?.value
         let receipt = try XCTUnwrap(model.selectedReceipt)
         XCTAssertEqual(receipt.disposition, .reused)
@@ -268,12 +268,12 @@ final class GalleryModelTests: XCTestCase {
         actions.cancelDownload = true
         await model.download()?.value
         XCTAssertEqual(model.operationState(.download), .cancelled)
-        XCTAssertEqual(model.operationState(.apply), .applied)
+        XCTAssertEqual(model.operationState(.apply), .applied(displayName: "外接显示器"))
         XCTAssertTrue(model.canDownload)
     }
 
     @MainActor
-    func testFullscreenWindowUsesOwnerDisplayAndEscapeRestoresFocus() async throws {
+    func testFullscreenWindowUsesSelectedDisplayAndEscapeRestoresFocus() async throws {
         guard let screen = NSScreen.screens.first else { throw XCTSkip("No WindowServer display is available.") }
         let owner = NSWindow(
             contentRect: CGRect(x: 30, y: 30, width: 400, height: 300),
@@ -288,7 +288,11 @@ final class GalleryModelTests: XCTestCase {
 
         let context = DisplayContext()
         context.window = owner
-        let target = try XCTUnwrap(context.capture())
+        let ownerDisplay = try XCTUnwrap(context.capture())
+        if let otherDisplay = context.options.first(where: { $0.id != ownerDisplay.id }) {
+            XCTAssertTrue(context.select(otherDisplay.id))
+        }
+        let target = try XCTUnwrap(context.capture()?.target)
         let expectedScreen = try XCTUnwrap(target.resolve())
         let source = try XCTUnwrap(CGImageSourceCreateWithURL(makeImageFile() as CFURL, nil))
         let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))

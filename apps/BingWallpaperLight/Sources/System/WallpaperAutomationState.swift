@@ -30,6 +30,7 @@ struct WallpaperAutomationState: Codable, Equatable, Sendable {
     var generation: UUID
     var displayUUID: UUID?
     var lastAppliedDate: String?
+    var lastAppliedDisplayUUID: UUID?
     var currentAttempt: WallpaperAutomationAttempt?
     var feedback: WallpaperAutomationFeedback?
     var backgroundStatus: WallpaperBackgroundStatus?

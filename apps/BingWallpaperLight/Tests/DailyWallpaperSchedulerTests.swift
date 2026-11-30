@@ -15,15 +15,20 @@ final class DailyWallpaperSchedulerTests: XCTestCase {
         let before = fixture.clock.date
         XCTAssertEqual(DailyWallpaperScheduler.nextDay(after: before).timeIntervalSince(before), 1)
         let first = await fixture.scheduler.check()
+        _ = try fixture.files.store.choose(.daily, display: fixture.alternateDisplay)
         let repeated = await fixture.scheduler.check()
         XCTAssertEqual(first, .nextDay)
         XCTAssertEqual(repeated, .nextDay)
+        XCTAssertEqual(try fixture.files.store.read().lastAppliedDisplayUUID, fixture.display)
+        XCTAssertEqual(fixture.installedTargets, [fixture.target])
 
         fixture.clock.date.addTimeInterval(1)
         await fixture.catalog.offer([second, SystemWallpaperFixture.current])
         let next = await fixture.scheduler.check()
         XCTAssertEqual(next, .nextDay)
         XCTAssertEqual(try fixture.files.store.read().lastAppliedDate, "2026-11-30")
+        XCTAssertEqual(try fixture.files.store.read().lastAppliedDisplayUUID, fixture.alternateDisplay)
+        XCTAssertEqual(fixture.installedTargets, [fixture.target, fixture.alternateTarget])
         XCTAssertEqual(fixture.installed.map(\.lastPathComponent), [
             SystemWallpaperFixture.current.imageID + ".jpg", second.imageID + ".jpg"
         ])
@@ -106,6 +111,26 @@ final class DailyWallpaperSchedulerTests: XCTestCase {
     }
 
     @MainActor
+    func testRetargetingDuringPreparationFencesTheOldDisplay() async throws {
+        let gate = TestGate()
+        let fixture = try SchedulerFixture(beforeImage: { await gate.wait() })
+        defer { fixture.files.remove() }
+        try fixture.enable()
+        let attempt = Task { await fixture.scheduler.check() }
+        await gate.waitUntilEntered()
+
+        _ = try fixture.files.store.choose(.daily, display: fixture.alternateDisplay)
+        await gate.open()
+        let stale = await attempt.value
+        XCTAssertEqual(stale, .retry)
+        XCTAssertTrue(fixture.installedTargets.isEmpty)
+
+        let rebound = await fixture.scheduler.check()
+        XCTAssertEqual(rebound, .nextDay)
+        XCTAssertEqual(fixture.installedTargets, [fixture.alternateTarget])
+    }
+
+    @MainActor
     func testSystemFailureReleasesAttemptAndRetries() async throws {
         let fixture = try SchedulerFixture()
         defer { fixture.files.remove() }
@@ -146,6 +171,7 @@ final class DailyWallpaperSchedulerTests: XCTestCase {
         XCTAssertEqual(reconciled, .nextDay)
         XCTAssertNil(try fixture.files.store.read().currentAttempt)
         XCTAssertEqual(try fixture.files.store.read().lastAppliedDate, wallpaper.id.date.isoDate)
+        XCTAssertEqual(try fixture.files.store.read().lastAppliedDisplayUUID, fixture.display)
         XCTAssertTrue(fixture.installed.isEmpty)
     }
 }
@@ -176,23 +202,31 @@ private final class SchedulerFixture {
     let catalog = SchedulerCatalog()
     let clock = SchedulerClock()
     let display = UUID()
-    let target = DisplayTarget(displayID: 53)
+    let alternateDisplay = UUID()
+    lazy var target = DisplayTarget(displayID: 53, persistentID: display)
+    lazy var alternateTarget = DisplayTarget(displayID: 54, persistentID: alternateDisplay)
     var displayConnected = true
     var rejectSystemCall = false
     var observedImage: URL?
     var installed: [URL] = []
+    var installedTargets: [DisplayTarget] = []
     lazy var desktop = DesktopWallpaperApplier(
         images: images, directory: files.directory.appendingPathComponent("Applied")
     ) { [unowned self] file, target, _ in
-        XCTAssertEqual(target, self.target)
         if self.rejectSystemCall { throw DesktopWallpaperError.systemRejected }
         self.installed.append(file)
+        self.installedTargets.append(target)
         self.observedImage = file
     }
     lazy var scheduler = DailyWallpaperScheduler(
         store: files.store, catalog: catalog, desktop: desktop,
         now: { [unowned self] in self.clock.date },
-        resolve: { [unowned self] display in display == self.display && self.displayConnected ? self.target : nil },
+        resolve: { [unowned self] display in
+            guard self.displayConnected else { return nil }
+            if display == self.display { return self.target }
+            if display == self.alternateDisplay { return self.alternateTarget }
+            return nil
+        },
         currentImage: { [unowned self] _ in self.observedImage }
     )
 

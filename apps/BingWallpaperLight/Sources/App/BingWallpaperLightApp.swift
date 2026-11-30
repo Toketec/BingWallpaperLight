@@ -34,7 +34,7 @@ struct BingWallpaperLightApp: App {
                     }
                 }
         }
-        .defaultSize(width: 1120, height: 760)
+        .defaultSize(width: 960, height: 620)
     }
 }
 

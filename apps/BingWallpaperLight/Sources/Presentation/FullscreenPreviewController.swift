@@ -4,7 +4,7 @@ import SwiftUI
 enum FullscreenPreviewError: LocalizedError {
     case displayUnavailable
 
-    var errorDescription: String? { "无法取得窗口所在屏幕，请重试。" }
+    var errorDescription: String? { "所选显示器已不可用，请重新选择。" }
 }
 
 @MainActor
@@ -14,6 +14,7 @@ final class FullscreenPreviewController: NSObject {
     private weak var owner: NSWindow?
     private weak var previousResponder: NSResponder?
     private var onDismiss: (() -> Void)?
+    private var onDisplayUnavailable: (() -> Void)?
 
     override init() {
         super.init()
@@ -29,6 +30,7 @@ final class FullscreenPreviewController: NSObject {
         _ image: CGImage,
         on target: DisplayTarget,
         returningTo owner: NSWindow,
+        onDisplayUnavailable: @escaping () -> Void = {},
         onDismiss: @escaping () -> Void
     ) throws {
         guard !isPresenting else { return }
@@ -37,6 +39,7 @@ final class FullscreenPreviewController: NSObject {
         self.owner = owner
         previousResponder = owner.firstResponder
         self.onDismiss = onDismiss
+        self.onDisplayUnavailable = onDisplayUnavailable
         activeTarget = target
 
         let window = PreviewWindow(
@@ -70,6 +73,7 @@ final class FullscreenPreviewController: NSObject {
         owner = nil
         self.previousResponder = nil
         onDismiss = nil
+        onDisplayUnavailable = nil
         window.close()
 
         if restoreFocus, let previousWindow, previousWindow.isVisible {
@@ -84,7 +88,9 @@ final class FullscreenPreviewController: NSObject {
     @objc private func screenConfigurationChanged() {
         guard let preview, let activeTarget else { return }
         guard let screen = activeTarget.resolve() else {
+            let report = onDisplayUnavailable
             dismiss()
+            report?()
             return
         }
         preview.setFrame(screen.frame, display: true)

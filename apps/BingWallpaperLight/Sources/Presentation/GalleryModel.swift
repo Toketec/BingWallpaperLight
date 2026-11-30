@@ -226,15 +226,15 @@ final class GalleryModel {
     var canReveal: Bool { actions != nil && selectedReceipt != nil && operationState(.reveal) != .inProgress }
 
     @discardableResult
-    func apply(to target: DisplayTarget?) -> Task<Void, Never>? {
+    func apply(to target: DisplayTarget?, displayName: String?) -> Task<Void, Never>? {
         guard let actions, let wallpaper = selectedWallpaper, canApply else { return nil }
         guard let target else {
-            operationStates[OperationKey(.apply, for: wallpaper)] = .failed("无法取得窗口所在屏幕，请重试。")
+            operationStates[OperationKey(.apply, for: wallpaper)] = .failed("所选显示器已不可用，请重新选择。")
             return nil
         }
         return perform(.apply, for: wallpaper) {
             try await actions.apply(wallpaper, target: target)
-            return .applied
+            return .applied(displayName: displayName ?? "目标显示器")
         }
     }
 

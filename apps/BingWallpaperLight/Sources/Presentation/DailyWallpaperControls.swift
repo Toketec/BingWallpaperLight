@@ -9,10 +9,12 @@ final class DailyWallpaperModeController {
     private(set) var isBusy = false
     private let store: WallpaperAutomationStore?
     private let registration: any WallpaperBackgroundRegistration
+    private let now: () -> Date
 
-    init(store: WallpaperAutomationStore?, registration: any WallpaperBackgroundRegistration) {
+    init(store: WallpaperAutomationStore?, registration: any WallpaperBackgroundRegistration, now: @escaping () -> Date = Date.init) {
         self.store = store
         self.registration = registration
+        self.now = now
     }
 
     var status: WallpaperBackgroundStatus {
@@ -35,7 +37,7 @@ final class DailyWallpaperModeController {
         refresh()
     }
 
-    func select(_ mode: WallpaperChangeMode, display: UUID?) async {
+    func select(_ mode: WallpaperChangeMode, display: UUID?, explicitlySelected: Bool = false) async {
         guard !isBusy, let store else { return }
         isBusy = true
         errorMessage = nil
@@ -44,11 +46,15 @@ final class DailyWallpaperModeController {
         refresh()
         let directoryExists = FileManager.default.fileExists(atPath: store.directory.path)
         if mode == .daily {
-            let target = status == .requiresApproval ? state.displayUUID ?? display : display
-            guard let target else {
-                errorMessage = "无法识别窗口所在屏幕，请重试。"
+            guard let display else {
+                if state.mode != .daily || status != .requiresApproval {
+                    errorMessage = "所选显示器已不可用，请重新选择。"
+                }
                 return
             }
+            let pendingApproval = status == .requiresApproval || status == .notRegistered
+            let retryingDefault = state.mode == .daily && pendingApproval && !explicitlySelected
+            let target = retryingDefault ? state.displayUUID ?? display : display
             do {
                 if !directoryExists {
                     try await registration.run()
@@ -90,12 +96,18 @@ final class DailyWallpaperModeController {
         case .notRegistered: return "后台项目尚未启动，请再次点击「每日自动」。"
         case .unavailable: return "后台助手暂不可用。请将 App 放入「应用程序」并检查后台权限。"
         case .enabled:
+            let today = WallpaperDate.inChina(containing: now()).isoDate
+            if let date = state.lastAppliedDate, date >= today {
+                if let appliedDisplay = state.lastAppliedDisplayUUID, appliedDisplay == state.displayUUID {
+                    return "今日壁纸已自动更换。"
+                }
+                return "今日自动换图已完成，下个推荐日将按所选屏幕更新。"
+            }
             switch state.feedback {
-            case .applied: return "今日壁纸已自动更换。"
             case .displayUnavailable: return "等待所选显示器重新连接。"
             case .failed: return "暂时无法自动更换，将稍后重试。"
             case .uncertain: return "今日的操作结果待确认，下一推荐日将恢复检查。"
-            case .waiting, nil: return "已启用，等待当天壁纸。"
+            case .applied, .waiting, nil: return "已启用，等待当天壁纸。"
             }
         }
     }
@@ -104,7 +116,7 @@ final class DailyWallpaperModeController {
 struct DailyWallpaperControls: View {
     @Environment(\.scenePhase) private var scenePhase
     let controller: DailyWallpaperModeController
-    let target: () -> DisplayTarget?
+    let target: () -> (id: UUID?, explicit: Bool)
 
     var body: some View {
         HStack(spacing: 12) {
@@ -143,8 +155,8 @@ struct DailyWallpaperControls: View {
     private func modeButton(_ title: String, mode: WallpaperChangeMode, identifier: String) -> some View {
         let selected = controller.state.mode == mode
         return Button(title) {
-            let display = mode == .daily ? target()?.persistentID : nil
-            Task { await controller.select(mode, display: display) }
+            let selection = mode == .daily ? target() : (id: nil, explicit: false)
+            Task { await controller.select(mode, display: selection.id, explicitlySelected: selection.explicit) }
         }
         .buttonStyle(.bordered)
         .tint(selected ? .accentColor : .secondary)

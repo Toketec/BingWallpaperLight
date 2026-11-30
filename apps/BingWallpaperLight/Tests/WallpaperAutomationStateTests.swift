@@ -62,6 +62,21 @@ final class WallpaperAutomationStateTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: file), bytes)
     }
 
+    func testLegacyDailyRecordKeepsCompletionDateWithoutGuessingItsDisplay() throws {
+        let fixture = try AutomationStoreFixture()
+        defer { fixture.remove() }
+        let original = UUID()
+        let legacy = """
+        {"schemaVersion":1,"mode":"daily","generation":"\(UUID())","displayUUID":"\(original)","lastAppliedDate":"2026-11-29"}
+        """
+        try Data(legacy.utf8).write(to: fixture.directory.appendingPathComponent("wallpaper-automation-v1.json"))
+
+        XCTAssertEqual(try fixture.store.read().displayUUID, original)
+        let rebound = try fixture.store.choose(.daily, display: UUID())
+        XCTAssertEqual(rebound.lastAppliedDate, "2026-11-29")
+        XCTAssertNil(rebound.lastAppliedDisplayUUID)
+    }
+
     func testSeparateStoreInstancesSerializeReadModifyWrite() throws {
         let fixture = try AutomationStoreFixture()
         defer { fixture.remove() }

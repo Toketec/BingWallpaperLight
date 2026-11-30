@@ -151,7 +151,7 @@ final class DailyWallpaperScheduler {
                     return .retry
                 }
             }
-            try rememberSuccess(pending.day, in: &state, transaction: transaction)
+            try rememberSuccess(pending.day, display: pending.display, in: &state, transaction: transaction)
             return .nextDay
         }
     }
@@ -163,7 +163,7 @@ final class DailyWallpaperScheduler {
         if attempt.displayUUID == state.displayUUID,
            let expected = try? desktop.persistentURL(for: attempt.imageID),
            currentImage(target)?.standardizedFileURL == expected.standardizedFileURL {
-            try rememberSuccess(attempt.date, in: &state, transaction: transaction)
+            try rememberSuccess(attempt.date, display: attempt.displayUUID, in: &state, transaction: transaction)
         } else if attempt.phase != .uncertain || state.feedback != .uncertain {
             state.currentAttempt?.phase = .uncertain
             state.feedback = .uncertain
@@ -193,9 +193,11 @@ final class DailyWallpaperScheduler {
     }
 
     private func rememberSuccess(
-        _ day: String, in state: inout WallpaperAutomationState, transaction: WallpaperAutomationStore.Transaction
+        _ day: String, display: UUID, in state: inout WallpaperAutomationState,
+        transaction: WallpaperAutomationStore.Transaction
     ) throws {
         state.lastAppliedDate = day
+        state.lastAppliedDisplayUUID = display
         state.currentAttempt = nil
         state.feedback = .applied
         try transaction.write(state)

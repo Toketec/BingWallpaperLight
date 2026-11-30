@@ -11,7 +11,7 @@ final class DesktopWallpaperApplierTests: XCTestCase {
         let sourceBytes = try Data(contentsOf: source)
         let directory = fixture.root.appendingPathComponent("Application Support/Applied", isDirectory: true)
         let images = SystemImageFixture(file: source)
-        let target = DisplayTarget(displayID: 31)
+        let target = DisplayTarget(displayID: 31, persistentID: UUID())
         var appliedFile: URL?
         let applier = DesktopWallpaperApplier(images: images, directory: directory) { file, display, options in
             XCTAssertTrue(Thread.isMainThread)
@@ -45,7 +45,7 @@ final class DesktopWallpaperApplierTests: XCTestCase {
         let fixture = try ArchiveAccessFixture()
         defer { fixture.cleanUp() }
         let source = try SystemWallpaperFixture.makeJPEG(in: fixture.root)
-        let missing = DisplayTarget(displayID: .max)
+        let missing = DisplayTarget(displayID: .max, persistentID: UUID())
         XCTAssertNil(missing.resolve())
         let directory = fixture.root.appendingPathComponent("Applied", isDirectory: true)
         let applier = DesktopWallpaperApplier(images: SystemImageFixture(file: source), directory: directory)
@@ -66,7 +66,7 @@ final class DesktopWallpaperApplierTests: XCTestCase {
         let gate = TestGate()
         let images = SystemImageFixture(file: source) { _ in await gate.wait() }
         let directory = fixture.root.appendingPathComponent("Applied", isDirectory: true)
-        let target = DisplayTarget(displayID: 42)
+        let target = DisplayTarget(displayID: 42, persistentID: UUID())
         var available = true
         var attempted: [DisplayTarget] = []
         let applier = DesktopWallpaperApplier(images: images, directory: directory) { _, display, _ in
@@ -98,8 +98,9 @@ final class DesktopWallpaperApplierTests: XCTestCase {
             if wallpaper.id == current.id { await gate.wait() }
         }
         let directory = fixture.root.appendingPathComponent("Applied", isDirectory: true)
-        let mainDisplay = DisplayTarget(displayID: 11)
-        let otherDisplay = DisplayTarget(displayID: 12)
+        let mainDisplay = DisplayTarget(displayID: 11, persistentID: UUID())
+        let reconnected = DisplayTarget(displayID: 13, persistentID: mainDisplay.persistentID)
+        let otherDisplay = DisplayTarget(displayID: 12, persistentID: UUID())
         var applied: [(DisplayTarget, String)] = []
         let applier = DesktopWallpaperApplier(images: images, directory: directory) { file, target, _ in
             applied.append((target, file.deletingPathExtension().lastPathComponent))
@@ -107,7 +108,7 @@ final class DesktopWallpaperApplierTests: XCTestCase {
 
         let first = Task { try await applier.apply(current, target: mainDisplay) }
         await gate.waitUntilEntered()
-        let second = Task { try await applier.apply(history, target: mainDisplay) }
+        let second = Task { try await applier.apply(history, target: reconnected) }
         defer {
             first.cancel()
             second.cancel()
@@ -119,7 +120,7 @@ final class DesktopWallpaperApplierTests: XCTestCase {
         try await second.value
 
         XCTAssertEqual(beforeRelease, [otherDisplay])
-        XCTAssertEqual(applied.map(\.0), [otherDisplay, mainDisplay, mainDisplay])
+        XCTAssertEqual(applied.map(\.0), [otherDisplay, mainDisplay, reconnected])
         XCTAssertEqual(applied.map(\.1), [history.imageID, current.imageID, history.imageID])
     }
 
@@ -130,7 +131,7 @@ final class DesktopWallpaperApplierTests: XCTestCase {
         let source = try SystemWallpaperFixture.makeJPEG(in: fixture.root)
         let images = SystemImageFixture(file: source)
         let directory = fixture.root.appendingPathComponent("Applied", isDirectory: true)
-        let target = DisplayTarget(displayID: 17)
+        let target = DisplayTarget(displayID: 17, persistentID: UUID())
         var called = 0
         let applier = DesktopWallpaperApplier(images: images, directory: directory) { _, _, _ in
             called += 1

@@ -10,8 +10,9 @@
 | `CatalogPage` | 请求的目录记录，加上来源状态和已知缺口。网络错误、记录缺失与尚未发布可以区分。 | 本地目录聚合结果，详见[壁纸来源契约](../assets/interfaces/wallpaper-sources.md)。 |
 | `WallpaperAsset` | 已验证的本地图片文件引用。由 Bing 图片标识及浏览或 UHD 变体定位。 | Bing CDN 响应，复用本地有效缓存。 |
 | 选图和操作状态 | 以窗口会话为范围。操作提交时捕获图片身份，应用还捕获目标显示器。 | 用户当前选择与本次操作结果。 |
+| 窗口目标显示器 | 未显式选择时跟随窗口。显式选择用 Core Graphics UUID 标识，暂时离线时保留选值。 | 窗口会话持有选择，显示器的连接状态和排列由 macOS 提供。 |
 
-| 每日更换状态 | 模式、启用时的稳定显示器 UUID、已应用推荐日和可能已经提交的记录。 | 主 App 与代理按[状态契约](../assets/interfaces/wallpaper-automation-state.md)各自写入。 |
+| 每日更换状态 | 模式、自动目标 UUID、已应用推荐日、成功应用的目标 UUID 和可能已经提交的记录。 | 主 App 与代理按[状态契约](../assets/interfaces/wallpaper-automation-state.md)各自写入。 |
 
 ## 持久化、生命周期和一致性
 

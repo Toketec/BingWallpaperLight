@@ -9,7 +9,7 @@ enum DesktopWallpaperError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .displayUnavailable:
-            return "原窗口所在屏幕已不可用，请将窗口移到目标屏幕后重试。"
+            return "所选显示器已不可用，请重新选择。"
         case .storageUnavailable:
             return "无法准备桌面墙纸文件，请重试。"
         case .systemRejected:
@@ -31,7 +31,7 @@ final class DesktopWallpaperApplier {
     private let files: DesktopWallpaperFiles
     private let setDesktopImage: SetDesktopImage
     private let logger = Logger(subsystem: "BingWallpaperLight", category: "desktop")
-    private var requests: [CGDirectDisplayID: Request] = [:]
+    private var requests: [UUID: Request] = [:]
 
     init(
         images: any WallpaperImageProvider,
@@ -51,7 +51,8 @@ final class DesktopWallpaperApplier {
     func apply(_ wallpaper: Wallpaper, target: DisplayTarget, committing commit: Commit?) async throws {
         try Task.checkCancellation()
         let id = UUID()
-        let previous = requests[target.displayID]?.task
+        let key = target.persistentID
+        let previous = requests[key]?.task
         let task = Task {
             if let previous { _ = await previous.result }
             try Task.checkCancellation()
@@ -66,9 +67,9 @@ final class DesktopWallpaperApplier {
             }
         }
 
-        requests[target.displayID] = Request(id: id, task: task)
+        requests[key] = Request(id: id, task: task)
         defer {
-            if requests[target.displayID]?.id == id { requests.removeValue(forKey: target.displayID) }
+            if requests[key]?.id == id { requests.removeValue(forKey: key) }
         }
 
         try await withTaskCancellationHandler {
