@@ -4,6 +4,9 @@
 
 轻量的 macOS 必应壁纸浏览器。查看 Bing 中国区的最新推荐和历史壁纸，全屏试用，或一键应用到选中的屏幕。喜欢的图片可下载为 4K 原图，并在访达中打开。
 
+> **SpecRocket 框架版本**：5.3.2
+> · [SpecRocket 项目](https://github.com/Toketec/SpecRocket)
+
 ## 安装
 
 1. 从 [GitHub Releases](https://github.com/Toketec/BingWallpaperLight/releases/latest) 下载 DMG。
